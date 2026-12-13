@@ -9,4 +9,4 @@ description: Build or change a screen in apps/web (Next.js App Router, Tailwind 
 4. Modals: bottom sheet on small screens, centered dialog on desktop; one component, two layouts. Trap focus, close on Escape.
 5. Live data: `useLiveBooking(id)` hook wraps SSE with auto-reconnect and a polling fallback. Keep logic in hooks so the mobile app can reuse it.
 6. States: loading skeleton, empty, error with retry, offline.
-7. Check by running `pnpm --filter web dev` at 360px and 1280px widths; list what you verified. Component test for logic-heavy parts (lane truncation, ring math).
+7. Check by running `pnpm --filter web dev` at 360px, 768px, 1280px and 1440px widths (1440 is the standard laptop target); list what you verified. Component test for logic-heavy parts (lane truncation, ring math).

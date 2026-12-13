@@ -1,13 +1,53 @@
 @theme {
-  --color-bg: #060B08;
+  /* Surfaces */
+  --color-bg: #060B08;        /* obsidian canvas */
   --color-panel: #0D1711;
+  --color-forest: #101A15;    /* screen surfaces */
   --color-surface: #17251D;
-  --color-ink: #07100C;
-  --color-muted: #94A79B;
-  --color-lime: #B8FF78;
-  --color-mint: #66E6B0;
+  --color-ink: #07100C;       /* text on lime */
   --color-line: rgb(188 255 207 / 0.14);
+
+  /* Text */
+  --color-text: #EAF5ED;
+  --color-muted: #94A79B;     /* sage */
+
+  /* Accents and status */
+  --color-lime: #B8FF78;      /* primary actions, active states */
+  --color-lime-soft: #E6FFCE; /* high-contrast accents */
+  --color-mint: #66E6B0;      /* live status, progress */
+  --color-open: #8BF0C5;
+  --color-alert: #FFA5A5;
+
+  /* Fonts (apps may override with their loaded font variables) */
   --font-sans: "Manrope", system-ui, sans-serif;
   --font-display: "Space Grotesk", "Manrope", sans-serif;
   --font-mono: "DM Mono", ui-monospace, monospace;
+
+  /* Motion */
+  --animate-fade-up: fade-up 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-float: float 9s ease-in-out infinite;
+  --animate-shake: shake 0.4s ease-in-out;
+  --animate-blink: blink 1s step-end infinite;
+  --animate-live: live 1.6s ease-in-out infinite;
+
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes float {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    50% { transform: translate(4%, -6%) scale(1.08); }
+  }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-6px); }
+    75% { transform: translateX(6px); }
+  }
+  @keyframes blink {
+    50% { opacity: 0; }
+  }
+  @keyframes live {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.8); }
+  }
 }
