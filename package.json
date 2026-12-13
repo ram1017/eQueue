@@ -1,0 +1,32 @@
+{
+  "name": "eQueue",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "turbo test",
+    "dev": "turbo dev",
+    "build": "turbo build",
+    "lint": "turbo lint",
+    "db:generate": "pnpm --filter @equeue/db exec drizzle-kit generate",
+    "db:migrate": "pnpm --filter @equeue/db exec drizzle-kit migrate"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.29.0",
+      "onFail": "download"
+    }
+  },
+  "packageManager": "pnpm@12.29.0",
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "prettier": "^3.10.2",
+    "turbo": "^2.11.14",
+    "typescript": "^7.0.2"
+  }
+}

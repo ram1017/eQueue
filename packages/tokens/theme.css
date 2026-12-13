@@ -1,0 +1,13 @@
+@theme {
+  --color-bg: #060B08;
+  --color-panel: #0D1711;
+  --color-surface: #17251D;
+  --color-ink: #07100C;
+  --color-muted: #94A79B;
+  --color-lime: #B8FF78;
+  --color-mint: #66E6B0;
+  --color-line: rgb(188 255 207 / 0.14);
+  --font-sans: "Manrope", system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Manrope", sans-serif;
+  --font-mono: "DM Mono", ui-monospace, monospace;
+}
