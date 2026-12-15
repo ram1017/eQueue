@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { OtpInput } from "@/components/ui/otp-input";
-import { useCountdown } from "@/lib/use-countdown";
+import { useCountdown } from "@/lib/hooks/use-countdown";
 
 const RESEND_SECONDS = 30;
 

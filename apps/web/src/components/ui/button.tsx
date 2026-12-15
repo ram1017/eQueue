@@ -1,30 +1,35 @@
-import type { ButtonHTMLAttributes } from "react";
+import Link from "next/link";
+import type { ButtonHTMLAttributes, ComponentProps } from "react";
+import type { WithClassName } from "@/types";
 
-type Variant = "lime" | "ink" | "ghost";
+export type ButtonVariant = "lime" | "ink" | "ghost";
 
-const variants: Record<Variant, string> = {
+const variants: Record<ButtonVariant, string> = {
   lime: "bg-lime text-ink shadow-[0_8px_30px_-8px] shadow-lime/50 hover:bg-lime-soft hover:shadow-lime/70",
   ink: "bg-ink text-lime ring-1 ring-line hover:ring-lime/40",
   ghost: "bg-transparent text-text ring-1 ring-line hover:bg-surface hover:ring-lime/30",
 };
 
-type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: Variant;
-  wide?: boolean;
-  loading?: boolean;
-};
+export type ButtonStyleProps = { variant?: ButtonVariant; wide?: boolean };
 
-export function Button({ variant = "lime", wide, loading, disabled, className = "", children, ...rest }: Props) {
+/** One place for button looks, shared by `Button` and `ButtonLink`. */
+export function buttonClasses({ variant = "lime", wide }: ButtonStyleProps, className = ""): string {
+  return `relative inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-6 font-semibold
+    transition duration-200 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100
+    focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime
+    disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none disabled:active:scale-100
+    ${wide ? "w-full" : ""} ${variants[variant]} ${className}`;
+}
+
+export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & ButtonStyleProps & { loading?: boolean };
+
+export function Button({ variant, wide, loading, disabled, className = "", children, ...rest }: ButtonProps) {
   return (
     <button
       {...rest}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
-      className={`relative inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-6 font-semibold
-        transition duration-200 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100
-        focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime
-        disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none disabled:active:scale-100
-        ${wide ? "w-full" : ""} ${variants[variant]} ${className}`}
+      className={buttonClasses({ variant, wide }, className)}
     >
       {loading && (
         <span
@@ -35,4 +40,11 @@ export function Button({ variant = "lime", wide, loading, disabled, className = 
       {children}
     </button>
   );
+}
+
+export type ButtonLinkProps = Omit<ComponentProps<typeof Link>, "className"> & ButtonStyleProps & WithClassName;
+
+/** A link that looks like a button. */
+export function ButtonLink({ variant, wide, className = "", ...rest }: ButtonLinkProps) {
+  return <Link {...rest} className={buttonClasses({ variant, wide }, className)} />;
 }

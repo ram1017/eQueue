@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { cleanPhone, isValidPhone, maskPhone } from "@/lib/phone";
+import { cleanPhone, isValidPhone, maskPhone } from "@/lib/auth/phone";
 import { OtpForm } from "./otp-form";
 
 export const metadata: Metadata = { title: "Verify" };

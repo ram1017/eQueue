@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
-import { cleanPhone, formatPhone, isValidPhone } from "@/lib/phone";
+import { cleanPhone, formatPhone, isValidPhone } from "@/lib/auth/phone";
 
 export function PhoneForm() {
   const router = useRouter();

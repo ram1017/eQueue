@@ -19,3 +19,11 @@
     @apply bg-lime text-ink;
   }
 }
+
+/* Hides the scrollbar on horizontally scrolling rows (tabs) without disabling scrolling. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}

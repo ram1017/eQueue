@@ -1,3 +1,5 @@
+import { Logo } from "@/components/ui/logo";
+
 // Login and verify: brand panel + form. Stacked on mobile; from lg the brand panel
 // fills the left half edge to edge and the form sits centred in the right half.
 export default function AuthLayout({ children }: LayoutProps<"/">) {
@@ -21,12 +23,7 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
           aria-hidden
           className="absolute -top-32 -left-32 -z-10 hidden size-96 rounded-full bg-mint/10 blur-3xl lg:block"
         />
-        <div className="flex items-center gap-3">
-          <span className="flex size-11 items-center justify-center rounded-2xl bg-lime font-display text-xl font-bold text-ink shadow-[0_0_30px] shadow-lime/40">
-            Q
-          </span>
-          <span className="font-display text-lg font-semibold tracking-tight">eQueue</span>
-        </div>
+        <Logo />
 
         <div className="mt-8 animate-fade-up motion-reduce:animate-none lg:mt-0">
           <h1 className="font-display text-4xl leading-[1.05] font-semibold tracking-tight sm:text-5xl lg:text-6xl xl:text-7xl">
