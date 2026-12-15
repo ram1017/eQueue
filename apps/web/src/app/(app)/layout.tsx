@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { OfflineBanner } from "@/components/layout/offline-banner";
 import { TopNav } from "@/components/layout/top-nav";
@@ -23,7 +24,10 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-32 sm:px-6 md:pb-14 lg:px-8 xl:max-w-7xl xl:pt-10">
         {children}
       </main>
-      <BottomNav />
+      {/* reads the URL for the active item; on dynamic routes that must sit in Suspense */}
+      <Suspense fallback={null}>
+        <BottomNav />
+      </Suspense>
     </div>
   );
 }

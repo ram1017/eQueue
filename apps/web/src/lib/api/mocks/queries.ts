@@ -19,6 +19,11 @@ export function selectBookings(data: MockData, tab: BookingTab, nowMs: number): 
   }
 }
 
+/** What `GET /bookings/:id` will answer. `null` is a 404. */
+export function selectBooking(data: MockData, bookingId: string): BookingSummary | null {
+  return data.bookings.find((booking) => booking.id === bookingId) ?? null;
+}
+
 /**
  * What `GET /events?q=` will answer: events people can still join, matched by
  * name, venue or code. An empty query lists open events, shortest queue first.

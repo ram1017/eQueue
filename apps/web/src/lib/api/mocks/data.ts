@@ -113,7 +113,7 @@ export function buildMockData(nowMs: number): MockData {
   const live = (
     n: number,
     event: EventSummary,
-    over: Pick<BookingSummary, "partySize" | "ahead" | "etaMinutes"> & { arriveByMinutes: number },
+    over: Pick<BookingSummary, "partySize" | "ahead" | "etaMinutes" | "aheadAtJoin"> & { arriveByMinutes: number },
   ): BookingSummary => ({
     id: id(n),
     status: "waiting",
@@ -122,11 +122,13 @@ export function buildMockData(nowMs: number): MockData {
     event: { id: event.id, code: event.code, name: event.name, venue: event.venue, startsAt: event.startsAt },
     ahead: over.ahead,
     etaMinutes: over.etaMinutes,
+    aheadAtJoin: over.aheadAtJoin,
+    bookedAhead: null,
     arriveBy: iso(Date.parse(event.startsAt) + over.arriveByMinutes * MINUTE),
     reminder: true,
   });
 
-  const planned = (n: number, event: EventSummary, reminder: boolean): BookingSummary => ({
+  const planned = (n: number, event: EventSummary, reminder: boolean, bookedAhead: number): BookingSummary => ({
     id: id(n),
     status: "waiting",
     partySize: 2,
@@ -134,6 +136,8 @@ export function buildMockData(nowMs: number): MockData {
     event: { id: event.id, code: event.code, name: event.name, venue: event.venue, startsAt: event.startsAt },
     ahead: null,
     etaMinutes: null,
+    aheadAtJoin: null,
+    bookedAhead,
     arriveBy: null,
     reminder,
   });
@@ -154,6 +158,8 @@ export function buildMockData(nowMs: number): MockData {
       event: { id: id(n + 100), code: "PAST01", name, venue, startsAt },
       ahead: null,
       etaMinutes: null,
+      aheadAtJoin: null,
+      bookedAhead: null,
       arriveBy: null,
       reminder: false,
     };
@@ -164,10 +170,10 @@ export function buildMockData(nowMs: number): MockData {
     events: [aarti, kitchen, darshan, festival, cafe, yoga],
     hostedEvents: [aarti, draft],
     bookings: [
-      live(11, aarti, { partySize: 2, ahead: 37, etaMinutes: 45, arriveByMinutes: 12 }),
-      live(12, kitchen, { partySize: 1, ahead: 4, etaMinutes: 12, arriveByMinutes: 10 }),
-      planned(13, darshan, true),
-      planned(14, festival, false),
+      live(11, aarti, { partySize: 2, ahead: 37, etaMinutes: 45, aheadAtJoin: 42, arriveByMinutes: 12 }),
+      live(12, kitchen, { partySize: 1, ahead: 4, etaMinutes: 12, aheadAtJoin: 9, arriveByMinutes: 10 }),
+      planned(13, darshan, true, 18),
+      planned(14, festival, false, 3),
       past(21, "served", "Evening Aarti", "Main Hall", 16),
       past(22, "no_show", "Cafe table", "Brew Lab", 23),
       past(23, "served", "Temple darshan", "Gate 2", 41),

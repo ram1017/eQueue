@@ -1,4 +1,5 @@
 import {
+  BookingSummarySchema,
   EventListSchema,
   MeSchema,
   MyBookingsResponseSchema,
@@ -11,7 +12,7 @@ import {
 import { connection } from "next/server";
 import { cache } from "react";
 import { buildMockData } from "./mocks/data";
-import { selectBookings, selectEvents } from "./mocks/queries";
+import { selectBooking, selectBookings, selectEvents } from "./mocks/queries";
 
 /**
  * The only way screens get data. Every function is typed by `@equeue/contracts`.
@@ -41,6 +42,22 @@ export const getMe = cache(async (): Promise<Me> => {
 export async function getMyBookings(tab: BookingTab): Promise<BookingSummary[]> {
   const now = await getRequestTime();
   return MyBookingsResponseSchema.parse(selectBookings(buildMockData(now), tab, now));
+}
+
+/** `GET /bookings/:id`. `null` when it does not exist (or is not yours). */
+export async function getBooking(bookingId: string): Promise<BookingSummary | null> {
+  const now = await getRequestTime();
+  const booking = selectBooking(buildMockData(now), bookingId);
+  return booking && BookingSummarySchema.parse(booking);
+}
+
+/**
+ * `POST /bookings/:id/leave`. A no-op while the data is mocked: nothing persists, so the booking
+ * reappears on the next load. TODO(F6): call the real endpoint.
+ */
+export async function leaveBooking(bookingId: string): Promise<void> {
+  void bookingId;
+  await getRequestTime();
 }
 
 /** `GET /events?q=` */

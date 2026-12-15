@@ -2,11 +2,12 @@ import Link from "next/link";
 import type { ButtonHTMLAttributes, ComponentProps } from "react";
 import type { WithClassName } from "@/types";
 
-export type ButtonVariant = "lime" | "ink" | "ghost";
+export type ButtonVariant = "lime" | "ink" | "ghost" | "danger";
 
 const variants: Record<ButtonVariant, string> = {
   lime: "bg-lime text-ink shadow-[0_8px_30px_-8px] shadow-lime/50 hover:bg-lime-soft hover:shadow-lime/70",
   ink: "bg-ink text-lime ring-1 ring-line hover:ring-lime/40",
+  danger: "bg-alert/15 text-alert ring-1 ring-alert/40 hover:bg-alert/25",
   ghost: "bg-transparent text-text ring-1 ring-line hover:bg-surface hover:ring-lime/30",
 };
 

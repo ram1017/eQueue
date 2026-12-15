@@ -6,6 +6,7 @@ import {
   formatDayLabel,
   formatMinutes,
   formatWhen,
+  formatStartsIn,
   groupByDay,
 } from "./time";
 
@@ -60,6 +61,17 @@ describe("formatMinutes", () => {
     expect(formatMinutes(45)).toBe("45 min");
     expect(formatMinutes(60)).toBe("1h");
     expect(formatMinutes(80)).toBe("1h 20m");
+  });
+});
+
+describe("formatStartsIn", () => {
+  it("reads naturally from minutes up to days", () => {
+    expect(formatStartsIn(0)).toBe("any moment now");
+    expect(formatStartsIn(-5)).toBe("any moment now");
+    expect(formatStartsIn(45)).toBe("in 45 min");
+    expect(formatStartsIn(80)).toBe("in 1h 20m");
+    expect(formatStartsIn(24 * 60)).toBe("in 1 day");
+    expect(formatStartsIn(50 * 60)).toBe("in 2 days");
   });
 });
 

@@ -74,6 +74,15 @@ export function formatMinutes(minutes: number): string {
   return rest ? `${hours}h ${rest}m` : `${hours}h`;
 }
 
+/** 0 -> "any moment now", 45 -> "in 45 min", 80 -> "in 1h 20m", 3000 -> "in 2 days" */
+export function formatStartsIn(minutes: number): string {
+  if (minutes <= 0) return "any moment now";
+  if (minutes < 60) return `in ${minutes} min`;
+  if (minutes < 24 * 60) return `in ${formatMinutes(minutes)}`;
+  const days = Math.floor(minutes / (24 * 60));
+  return `in ${days} ${days === 1 ? "day" : "days"}`;
+}
+
 /** Groups items by calendar day, keeping the order of first appearance. */
 export function groupByDay<T>(
   items: readonly T[],

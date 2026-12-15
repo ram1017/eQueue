@@ -1,6 +1,7 @@
-import type { BookingStatus, BookingSummary, BookingTab, EventStatus, EventSummary } from "@equeue/contracts";
+import type { BookingSummary, BookingTab, EventStatus, EventSummary } from "@equeue/contracts";
+import { BOOKING_OUTCOME } from "@/config/booking";
 import { formatClock, formatClockParts, formatDayLabel, formatMinutes, formatWhen } from "@/lib/format/time";
-import type { TicketBadge, TicketData, Tone } from "@/types";
+import type { TicketBadge, TicketData } from "@/types";
 
 /** Chip shown for each event status, on host tickets and event cards. */
 export const EVENT_STATUS_BADGE: Record<EventStatus, TicketBadge> = {
@@ -9,15 +10,6 @@ export const EVENT_STATUS_BADGE: Record<EventStatus, TicketBadge> = {
   open: { label: "Open", tone: "ok" },
   paused: { label: "Paused", tone: "alert" },
   closed: { label: "Closed", tone: "neutral" },
-};
-
-/** How a finished booking reads on the Past tab. Typed as a full Record so a new status cannot be forgotten. */
-const BOOKING_OUTCOME: Record<BookingStatus, { figure: string; caption: string; label: string; tone: Tone }> = {
-  served: { figure: "✓", caption: "served", label: "Served", tone: "ok" },
-  no_show: { figure: "–", caption: "no-show", label: "No-show", tone: "alert" },
-  left: { figure: "–", caption: "left", label: "Left", tone: "neutral" },
-  waiting: { figure: "…", caption: "waiting", label: "Waiting", tone: "neutral" },
-  called: { figure: "!", caption: "called", label: "Called", tone: "lime" },
 };
 
 export type BookingTicketContext = {
@@ -43,7 +35,7 @@ export function bookingToTicket(booking: BookingSummary, { tab, nowMs, highlight
     };
   }
 
-  const href = `/bookings/${booking.id}`;
+  const href = `/queue/${booking.id}`;
 
   // Booked for later: the queue has not started, so there is no position yet. Show the start time.
   if (booking.ahead === null) {

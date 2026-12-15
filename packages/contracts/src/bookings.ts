@@ -29,6 +29,10 @@ export const BookingSummarySchema = z.object({
   /** People ahead of this booking: the live Redis rank. `null` when the queue has not started or the booking is finished. */
   ahead: CountSchema.nullable(),
   etaMinutes: CountSchema.nullable(),
+  /** People ahead when this booking was made. Lets the tracker draw progress. `null` when there was no live queue yet. */
+  aheadAtJoin: CountSchema.nullable(),
+  /** While the queue has not started: people who booked before you. `null` once it is live or when unknown. */
+  bookedAhead: CountSchema.nullable(),
   /** Latest sensible arrival time, from the estimate. */
   arriveBy: IsoDateTimeSchema.nullable(),
   reminder: z.boolean(),

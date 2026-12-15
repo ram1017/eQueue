@@ -30,6 +30,8 @@
   --animate-blink: blink 1s step-end infinite;
   --animate-live: live 1.6s ease-in-out infinite;
   --animate-shimmer: shimmer 1.8s linear infinite;
+  --animate-sheet-up: sheet-up 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-grow: grow 1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 
   @keyframes fade-up {
     from { opacity: 0; transform: translateY(12px); }
@@ -50,6 +52,12 @@
   @keyframes live {
     0%, 100% { opacity: 1; transform: scale(1); }
     50% { opacity: 0.45; transform: scale(0.8); }
+  }
+  @keyframes sheet-up {
+    from { transform: translateY(100%); }
+  }
+  @keyframes grow {
+    from { transform: scaleX(0); }
   }
   @keyframes shimmer {
     to { background-position: -200% 0; }

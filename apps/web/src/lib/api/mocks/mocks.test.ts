@@ -5,7 +5,7 @@ import {
 } from "@equeue/contracts";
 import { describe, expect, it } from "vitest";
 import { buildMockData } from "./data";
-import { selectBookings, selectEvents } from "./queries";
+import { selectBooking, selectBookings, selectEvents } from "./queries";
 
 const NOW = Date.UTC(2026, 11, 14, 9, 37); // 15:07 in India
 const data = buildMockData(NOW);
@@ -40,6 +40,14 @@ describe("selectBookings", () => {
     const rows = selectBookings(data, "past", NOW);
     expect(rows.map((b) => b.status)).toEqual(["served", "no_show", "served"]);
     expect(rows.map((b) => b.event.name)).toEqual(["Evening Aarti", "Cafe table", "Temple darshan"]);
+  });
+});
+
+describe("selectBooking", () => {
+  it("finds a booking by id and returns null for an unknown one", () => {
+    const first = data.bookings[0];
+    expect(selectBooking(data, first.id)).toEqual(first);
+    expect(selectBooking(data, "00000000-0000-4000-8000-0000000000ff")).toBeNull();
   });
 });
 

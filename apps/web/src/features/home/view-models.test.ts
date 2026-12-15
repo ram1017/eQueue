@@ -22,7 +22,7 @@ describe("bookingToTicket", () => {
       highlighted: true,
     });
     expect(ticket.subtitle).toMatch(/^Main Hall · Today, \d{1,2}:\d{2} (am|pm)$/);
-    expect(ticket.href).toBe(`/bookings/${find("upcoming", "Evening Aarti").id}`);
+    expect(ticket.href).toBe(`/queue/${find("upcoming", "Evening Aarti").id}`);
   });
 
   it("upcoming: a plain Waiting chip when not highlighted", () => {
