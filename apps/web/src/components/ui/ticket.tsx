@@ -7,7 +7,7 @@ export type TicketProps = Omit<TicketData, "id"> & WithClassName;
 /** Ticket-style card: details and a badge on the left, one big figure on the right behind a perforated edge. */
 export function Ticket({ title, subtitle, figure, figureCaption, badge, highlighted, href, className = "" }: TicketProps) {
   const surface = highlighted
-    ? "border-lime/45 bg-gradient-to-br from-lime/15 to-mint/5 shadow-[0_0_44px_-14px] shadow-lime/50"
+    ? "border-lime/35 bg-white/[0.04] shadow-lg shadow-black/20"
     : "border-line bg-gradient-to-br from-white/[0.055] to-white/[0.015] shadow-lg shadow-black/10";
   const interactive = href
     ? "hover:-translate-y-0.5 hover:border-lime/40 hover:shadow-xl hover:shadow-black/30 motion-reduce:hover:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime"

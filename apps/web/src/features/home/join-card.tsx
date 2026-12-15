@@ -25,11 +25,7 @@ export function JoinCard() {
   }
 
   return (
-    <div className="@container relative isolate overflow-hidden rounded-3xl border border-lime/25 bg-gradient-to-br from-surface to-panel p-5 shadow-xl shadow-black/30 sm:p-6">
-      <div
-        aria-hidden
-        className="absolute -top-16 -right-16 -z-10 size-52 animate-float rounded-full bg-lime/20 blur-3xl motion-reduce:animate-none"
-      />
+    <div className="@container relative isolate overflow-hidden rounded-3xl border border-line bg-white/[0.03] p-5 shadow-xl shadow-black/30 sm:p-6">
       <div className="flex flex-col gap-5 @xl:flex-row @xl:items-center @xl:justify-between">
         <div>
           <h2 className="font-display text-2xl font-semibold tracking-tight">Join a queue</h2>
@@ -53,7 +49,7 @@ export function JoinCard() {
               spellCheck={false}
               enterKeyHint="go"
               aria-describedby="event-code-hint"
-              className="h-14 w-full rounded-2xl border border-line bg-bg/60 pl-[0.3em] text-center font-mono text-2xl tracking-[0.3em] text-text uppercase outline-none transition duration-200
+              className="h-14 w-full rounded-2xl border border-line bg-black/40 pl-[0.3em] text-center font-mono text-2xl tracking-[0.3em] text-text uppercase outline-none transition duration-200
                 placeholder:text-muted/40 focus:border-lime focus:ring-4 focus:ring-lime/15 motion-reduce:transition-none"
             />
             <p id="event-code-hint" aria-live="polite" className="mt-1.5 min-h-4 text-center text-xs text-muted">

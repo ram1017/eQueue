@@ -10,14 +10,10 @@ import { TopNav } from "@/components/layout/top-nav";
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="relative flex min-h-dvh flex-1 flex-col overflow-x-clip">
-      {/* ambient lime light behind the content */}
+      {/* faint neutral light at the top; lime stays an accent, not a wash */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[34rem] bg-gradient-to-b from-lime/[0.10] via-mint/[0.05] to-transparent"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -top-24 right-[-8rem] -z-10 size-[30rem] animate-float rounded-full bg-lime/[0.16] blur-3xl motion-reduce:animate-none"
+        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[24rem] bg-gradient-to-b from-white/[0.03] to-transparent"
       />
       <OfflineBanner />
       <TopNav />

@@ -24,7 +24,7 @@ export function PillTabs<TId extends string>({ items, activeId, label, className
 
   return (
     <nav aria-label={label} className={`no-scrollbar -mx-4 overflow-x-auto px-4 py-1 sm:mx-0 sm:px-0 ${className}`}>
-      <ul ref={listRef} className="flex w-max gap-1 rounded-full border border-lime/20 bg-lime/[0.04] p-1 sm:w-full">
+      <ul ref={listRef} className="flex w-max gap-1 rounded-full border border-line bg-white/[0.03] p-1 sm:w-full">
         {items.map((item) => {
           const active = item.id === activeId;
           return (
@@ -34,7 +34,7 @@ export function PillTabs<TId extends string>({ items, activeId, label, className
                 aria-current={active ? "page" : undefined}
                 className={`inline-flex min-h-11 items-center rounded-full px-4 sm:w-full sm:justify-center text-sm font-bold whitespace-nowrap transition duration-200
                   motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime
-                  ${active ? "bg-lime text-ink shadow-[0_4px_18px] shadow-lime/25" : "text-muted hover:bg-white/[0.06] hover:text-text"}`}
+                  ${active ? "bg-lime text-ink" : "text-muted hover:bg-white/[0.06] hover:text-text"}`}
               >
                 {item.label}
               </Link>
