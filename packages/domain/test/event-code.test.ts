@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   EVENT_CODE_LENGTH,
   EVENT_CODE_PATTERN,
+  generateEventCode,
   isEventCode,
   normalizeEventCode,
 } from "../src/event-code.ts";
@@ -36,5 +37,20 @@ describe("isEventCode", () => {
 
   it("keeps the pattern and the length constant in step", () => {
     expect(EVENT_CODE_PATTERN.source).toContain(`{${EVENT_CODE_LENGTH}}`);
+  });
+});
+
+describe("generateEventCode", () => {
+  it("makes a valid code from the unambiguous alphabet only", () => {
+    for (let i = 0; i < 200; i++) {
+      const code = generateEventCode();
+      expect(isEventCode(code)).toBe(true);
+      expect(code).not.toMatch(/[01IO]/);
+    }
+  });
+
+  it("is driven by the random source, so it can be tested and seeded", () => {
+    expect(generateEventCode(() => 0)).toBe("AAAAAA");
+    expect(generateEventCode(() => 0.9999)).toBe("999999");
   });
 });

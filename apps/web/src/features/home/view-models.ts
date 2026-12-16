@@ -96,7 +96,7 @@ export function hostEventToTicket(event: HostEventSource, nowMs: number): Ticket
 }
 
 export type HostedGroup<T extends Pick<EventSummary, "status" | "startsAt">> = {
-  key: "live" | "coming" | "finished";
+  key: "live" | "coming" | "drafts" | "finished";
   label: string;
   events: T[];
 };
@@ -105,22 +105,23 @@ const HOSTED_GROUP: Record<EventStatus, HostedGroup<EventSummary>["key"]> = {
   open: "live",
   paused: "live",
   scheduled: "coming",
-  draft: "coming",
+  draft: "drafts",
   closed: "finished",
 };
 
-/** Activity › Hosted: running events first, then what is coming, then finished. Empty groups are dropped. */
+/** Activity › Hosted: running events, what is coming, drafts, then finished. Empty groups are dropped. */
 export function groupHostedEvents<T extends Pick<EventSummary, "status" | "startsAt">>(events: readonly T[]): HostedGroup<T>[] {
   const groups: HostedGroup<T>[] = [
     { key: "live", label: "Live now", events: [] },
     { key: "coming", label: "Coming up", events: [] },
+    { key: "drafts", label: "Drafts", events: [] },
     { key: "finished", label: "Finished", events: [] },
   ];
   const byStart = (a: T, b: T) => Date.parse(a.startsAt) - Date.parse(b.startsAt);
   for (const event of [...events].sort(byStart)) {
     groups.find((group) => group.key === HOSTED_GROUP[event.status])!.events.push(event);
   }
-  groups[2].events.reverse(); // most recent finished first
+  groups[3].events.reverse(); // most recent finished first
   return groups.filter((group) => group.events.length > 0);
 }
 

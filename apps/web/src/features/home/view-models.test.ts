@@ -78,12 +78,16 @@ describe("groupHostedEvents", () => {
     startsAt: new Date(Date.UTC(2026, 11, day)).toISOString(),
   });
 
-  it("puts running events first, then coming up, then finished newest first, skipping empty groups", () => {
-    const groups = groupHostedEvents([at("closed", 1), at("draft", 20), at("open", 14), at("closed", 5), at("paused", 13)]);
-    expect(groups.map((g) => g.label)).toEqual(["Live now", "Coming up", "Finished"]);
+  it("puts running events first, then coming up, drafts, then finished newest first, skipping empty groups", () => {
+    const groups = groupHostedEvents([
+      at("closed", 1), at("draft", 20), at("open", 14), at("closed", 5), at("paused", 13), at("scheduled", 18),
+    ]);
+    expect(groups.map((g) => g.label)).toEqual(["Live now", "Coming up", "Drafts", "Finished"]);
     expect(groups[0].events.map((e) => e.status)).toEqual(["paused", "open"]);
-    expect(groups[2].events.map((e) => e.startsAt.slice(8, 10))).toEqual(["05", "01"]);
-    expect(groupHostedEvents([at("draft", 2)]).map((g) => g.key)).toEqual(["coming"]);
+    expect(groups[1].events.map((e) => e.status)).toEqual(["scheduled"]);
+    expect(groups[2].events.map((e) => e.status)).toEqual(["draft"]);
+    expect(groups[3].events.map((e) => e.startsAt.slice(8, 10))).toEqual(["05", "01"]);
+    expect(groupHostedEvents([at("draft", 2)]).map((g) => g.key)).toEqual(["drafts"]);
   });
 });
 

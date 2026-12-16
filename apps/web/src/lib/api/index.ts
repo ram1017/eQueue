@@ -1,11 +1,14 @@
 import {
   BookingSummarySchema,
+  CreateEventRequestSchema,
+  CreateEventResponseSchema,
   DiscoverListSchema,
   EventListSchema,
   MeSchema,
   MyBookingsResponseSchema,
   type BookingSummary,
   type BookingTab,
+  type CreateEventRequest,
   type DiscoverEvent,
   type EventSearchQuery,
   type EventSummary,
@@ -14,6 +17,7 @@ import {
 import { connection } from "next/server";
 import { cache } from "react";
 import { buildMockData } from "./mocks/data";
+import { createMockEvent, createdMockEvents } from "./mocks/store";
 import { selectBooking, selectBookings, selectDiscover, selectEvents } from "./mocks/queries";
 
 /**
@@ -71,11 +75,23 @@ export async function searchEvents(query: EventSearchQuery = {}): Promise<EventS
 /** `GET /me/events` */
 export async function getMyEvents(): Promise<EventSummary[]> {
   const { hostedEvents } = buildMockData(await getRequestTime());
-  return EventListSchema.parse(hostedEvents);
+  return EventListSchema.parse([...createdMockEvents(), ...hostedEvents]);
 }
 
 /** `GET /events/discover`: trending and nearby events to suggest. TODO(F0): the real endpoint. */
 export async function getDiscoverEvents(): Promise<DiscoverEvent[]> {
   const now = await getRequestTime();
   return DiscoverListSchema.parse(selectDiscover(buildMockData(now)));
+}
+
+/** `GET /me/events/:id`: one event you host. `null` when it does not exist (or is not yours). */
+export async function getHostedEvent(eventId: string): Promise<EventSummary | null> {
+  const events = await getMyEvents();
+  return events.find((event) => event.id === eventId) ?? null;
+}
+
+/** `POST /events`. Mocked: kept in memory until the dev server restarts. TODO(F2): call the real endpoint. */
+export async function createEvent(request: CreateEventRequest): Promise<EventSummary> {
+  await getRequestTime();
+  return CreateEventResponseSchema.parse(createMockEvent(CreateEventRequestSchema.parse(request)));
 }

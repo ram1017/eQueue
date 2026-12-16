@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  zonedIso,
   dateKey,
   formatClock,
   formatClockParts,
@@ -94,5 +95,19 @@ describe("groupByDay", () => {
 
   it("returns no groups for no items", () => {
     expect(groupByDay([], () => at(14, 17), NOW)).toEqual([]);
+  });
+});
+
+describe("zonedIso", () => {
+  it("reads the typed date and time in India time", () => {
+    const iso = zonedIso("2026-12-14", "17:00");
+    expect(iso).toBe("2026-12-14T17:00:00+05:30");
+    expect(new Date(iso!).toISOString()).toBe("2026-12-14T11:30:00.000Z");
+  });
+
+  it("rejects malformed parts", () => {
+    expect(zonedIso("", "17:00")).toBeNull();
+    expect(zonedIso("2026-12-14", "5pm")).toBeNull();
+    expect(zonedIso("2026-13-40", "17:00")).toBeNull();
   });
 });

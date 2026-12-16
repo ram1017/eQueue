@@ -20,3 +20,18 @@ export function normalizeEventCode(input: string): string {
 export function isEventCode(value: string): boolean {
   return EVENT_CODE_PATTERN.test(value);
 }
+
+/** Letters and digits a person cannot misread: no 0/O and no 1/I. */
+export const EVENT_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/**
+ * A fresh random code for a new event. `random` returns [0, 1) like `Math.random`, so tests can pin it.
+ * Uniqueness is the database's job (`events.code UNIQUE`): on a clash, generate again.
+ */
+export function generateEventCode(random: () => number = Math.random): string {
+  let code = "";
+  for (let i = 0; i < EVENT_CODE_LENGTH; i++) {
+    code += EVENT_CODE_ALPHABET[Math.floor(random() * EVENT_CODE_ALPHABET.length)];
+  }
+  return code;
+}

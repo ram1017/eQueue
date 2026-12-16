@@ -102,3 +102,16 @@ export function groupByDay<T>(
   }
   return [...groups.values()];
 }
+
+/** UTC offset of `APP_TIME_ZONE`. India has no daylight saving, so one fixed offset is exact. */
+const APP_UTC_OFFSET = "+05:30";
+
+/**
+ * A date and time typed into the form ("2026-12-14", "17:00"), read in the event's zone.
+ * "2026-12-14", "17:00" -> "2026-12-14T17:00:00+05:30". `null` when either part is malformed.
+ */
+export function zonedIso(date: string, time: string): IsoDateTime | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return null;
+  const iso = `${date}T${time}:00${APP_UTC_OFFSET}`;
+  return Number.isNaN(Date.parse(iso)) ? null : iso;
+}
