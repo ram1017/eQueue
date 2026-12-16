@@ -1,42 +1,48 @@
 import type { Metadata } from "next";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionLabel } from "@/components/ui/section-label";
-import { EventList } from "@/features/home/event-list";
 import { TicketList } from "@/features/home/ticket-list";
 import { bookingToTicket } from "@/features/home/view-models";
-import { getMyBookings, getRequestTime, searchEvents } from "@/lib/api";
+import { getMyBookings, getRequestTime } from "@/lib/api";
+import { dateKey, groupByDay } from "@/lib/format/time";
 
 export const metadata: Metadata = { title: "Home" };
 
-/** Upcoming: today's queues, then events open to join right now. */
+/** Upcoming: every queue you have joined and not finished, grouped by day. Live ones come first. */
 export default async function UpcomingPage() {
-  const [bookings, openEvents] = await Promise.all([getMyBookings("upcoming"), searchEvents()]);
+  const bookings = await getMyBookings("upcoming");
   const nowMs = await getRequestTime();
+  const groups = groupByDay(bookings, (booking) => booking.event.startsAt, nowMs);
+  const today = dateKey(nowMs);
 
-  const tickets = bookings.map((booking, index) =>
-    bookingToTicket(booking, { tab: "upcoming", nowMs, highlighted: index === 0 }),
-  );
-  const alreadyIn = new Set(bookings.map((booking) => booking.event.id));
-  const joinable = openEvents.filter((event) => !alreadyIn.has(event.id));
+  if (groups.length === 0) {
+    return (
+      <EmptyState
+        icon="ticket"
+        title="No queues yet"
+        description="Enter an event code above to join one. It will show up here."
+      />
+    );
+  }
 
   return (
     <div className="space-y-8">
-      {tickets.length > 0 ? (
-        <TicketList tickets={tickets} />
-      ) : (
-        <EmptyState
-          icon="ticket"
-          title="No active queues"
-          description="Enter an event code to join one, or pick an event that is open now."
-        />
-      )}
-
-      {joinable.length > 0 && (
-        <section>
-          <SectionLabel>Open now</SectionLabel>
-          <EventList events={joinable} nowMs={nowMs} className="mt-3" />
-        </section>
-      )}
+      {groups.map((group, groupIndex) => {
+        const tickets = group.items.map((booking, index) =>
+          bookingToTicket(booking, {
+            tab: "upcoming",
+            nowMs,
+            // The first booking is the one to watch, if its queue is already running.
+            highlighted: groupIndex === 0 && index === 0 && booking.ahead !== null,
+          }),
+        );
+        return (
+          <section key={group.key}>
+            <SectionLabel>{group.key === today ? `${group.label} · in queue` : group.label}</SectionLabel>
+            <TicketList tickets={tickets} className="mt-3" />
+          </section>
+        );
+      })}
     </div>
   );
 }

@@ -13,9 +13,7 @@ describe("getActiveHomeTab", () => {
   it("maps each tab route to its tab", () => {
     expect(getActiveHomeTab("/")).toBe("upcoming");
     expect(getActiveHomeTab("/search")).toBe("search");
-    expect(getActiveHomeTab("/scheduled")).toBe("scheduled");
-    expect(getActiveHomeTab("/past")).toBe("past");
-    expect(getActiveHomeTab("/create/")).toBe("create");
+    expect(getActiveHomeTab("/activity/")).toBe("activity");
   });
 
   it("falls back to upcoming for other paths", () => {
@@ -26,16 +24,19 @@ describe("getActiveHomeTab", () => {
 describe("isNavItemActive", () => {
   const byId = (id: string) => BOTTOM_NAV.find((item) => item.id === id)!;
 
-  it("keeps Home active on every home tab that is not Search or Scheduled", () => {
+  it("keeps Home active only on Upcoming", () => {
     expect(isNavItemActive(byId("home"), "/")).toBe(true);
-    expect(isNavItemActive(byId("home"), "/past")).toBe(true);
-    expect(isNavItemActive(byId("home"), "/create")).toBe(true);
     expect(isNavItemActive(byId("home"), "/search")).toBe(false);
+    expect(isNavItemActive(byId("home"), "/activity")).toBe(false);
   });
 
-  it("marks Search and Scheduled on their own routes", () => {
+  it("marks Search and Activity on their own routes", () => {
     expect(isNavItemActive(byId("search"), "/search")).toBe(true);
-    expect(isNavItemActive(byId("scheduled"), "/scheduled")).toBe(true);
+    expect(isNavItemActive(byId("activity"), "/activity")).toBe(true);
+  });
+
+  it("has no Scheduled item any more", () => {
+    expect(BOTTOM_NAV.map((item) => item.id)).toEqual(["home", "search", "scan", "activity", "me"]);
   });
 
   it("never marks the Scan button as a page", () => {

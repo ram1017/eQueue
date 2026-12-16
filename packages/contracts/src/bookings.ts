@@ -6,8 +6,8 @@ import { EventSummarySchema } from "./events.js";
 export const BookingStatusSchema = z.enum(["waiting", "called", "served", "no_show", "left"]);
 export type BookingStatus = z.infer<typeof BookingStatusSchema>;
 
-/** Home tabs backed by bookings. `scheduled` lists every active booking, `upcoming` today's. */
-export const BookingTabSchema = z.enum(["upcoming", "scheduled", "past"]);
+/** Booking lists: `upcoming` is every active booking, `past` every finished one. */
+export const BookingTabSchema = z.enum(["upcoming", "past"]);
 export type BookingTab = z.infer<typeof BookingTabSchema>;
 
 /** The part of an event a booking card needs. */

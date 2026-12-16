@@ -1,10 +1,11 @@
 import { Suspense } from "react";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { OfflineBanner } from "@/components/layout/offline-banner";
+import { SiteFooter } from "@/components/layout/site-footer";
 import { TopNav } from "@/components/layout/top-nav";
 
 /**
- * Signed-in shell: top bar everywhere, bottom navigation on phones.
+ * Signed-in shell: top bar everywhere, footer, bottom navigation on phones (the footer leaves room for it).
  * Content is centred and capped (1152px, 1280px from xl) so a 1440px laptop gets calm margins.
  */
 export default function AppLayout({ children }: LayoutProps<"/">) {
@@ -17,9 +18,10 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
       />
       <OfflineBanner />
       <TopNav />
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-32 sm:px-6 md:pb-14 lg:px-8 xl:max-w-7xl xl:pt-10">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-14 sm:px-6 lg:px-8 xl:max-w-7xl xl:pt-10">
         {children}
       </main>
+      <SiteFooter />
       {/* reads the URL for the active item; on dynamic routes that must sit in Suspense */}
       <Suspense fallback={null}>
         <BottomNav />

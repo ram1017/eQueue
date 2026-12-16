@@ -23,16 +23,16 @@ export function PillTabs<TId extends string>({ items, activeId, label, className
   }, [activeId]);
 
   return (
-    <nav aria-label={label} className={`no-scrollbar -mx-4 overflow-x-auto px-4 py-1 sm:mx-0 sm:px-0 ${className}`}>
-      <ul ref={listRef} className="flex w-max gap-1 rounded-full border border-line bg-white/[0.03] p-1 sm:w-full">
+    <nav aria-label={label} className={`no-scrollbar overflow-x-auto py-1 ${className}`}>
+      <ul ref={listRef} className="flex w-full min-w-max gap-1 rounded-full border border-line bg-white/[0.03] p-1">
         {items.map((item) => {
           const active = item.id === activeId;
           return (
-            <li key={item.id} className="sm:flex-1">
+            <li key={item.id} className="flex-1">
               <Link
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`inline-flex min-h-11 items-center rounded-full px-4 sm:w-full sm:justify-center text-sm font-bold whitespace-nowrap transition duration-200
+                className={`inline-flex min-h-11 items-center w-full justify-center rounded-full px-4 text-sm font-bold whitespace-nowrap transition duration-200
                   motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime
                   ${active ? "bg-lime text-ink" : "text-muted hover:bg-white/[0.06] hover:text-text"}`}
               >

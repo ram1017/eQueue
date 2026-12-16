@@ -98,6 +98,17 @@ export function buildMockData(nowMs: number): MockData {
     estWaitMinutes: 0,
     maxGroupSize: 3,
   };
+  const bookFair: EventSummary = {
+    id: id(8),
+    code: "C0M1CF",
+    name: "Comic book fair",
+    venue: "Exhibition Centre",
+    startsAt: onDay(1, 10),
+    status: "scheduled",
+    inQueue: 0,
+    estWaitMinutes: 0,
+    maxGroupSize: 4,
+  };
   const draft: EventSummary = {
     id: id(7),
     code: "M3L4DW",
@@ -167,7 +178,7 @@ export function buildMockData(nowMs: number): MockData {
 
   return {
     me: { id: id(900), name: "Alex Kumar", phoneVerified: true },
-    events: [aarti, kitchen, darshan, festival, cafe, yoga],
+    events: [aarti, kitchen, darshan, festival, cafe, yoga, bookFair],
     hostedEvents: [aarti, draft],
     bookings: [
       live(11, aarti, { partySize: 2, ahead: 37, etaMinutes: 45, aheadAtJoin: 42, arriveByMinutes: 12 }),

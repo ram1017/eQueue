@@ -7,7 +7,7 @@ export default function QueueNotFound() {
       icon="ticket"
       title="Queue not found"
       description="This booking does not exist, or it belongs to someone else."
-      action={<ButtonLink href="/scheduled">Back to scheduled</ButtonLink>}
+      action={<ButtonLink href="/">Back to home</ButtonLink>}
     />
   );
 }

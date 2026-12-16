@@ -1,6 +1,6 @@
 import type { IconName } from "./ui";
 
-export type HomeTabId = "upcoming" | "search" | "scheduled" | "past" | "create";
+export type HomeTabId = "upcoming" | "search" | "activity";
 
 export type TabItem<TId extends string = string> = {
   id: TId;

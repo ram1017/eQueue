@@ -1,10 +1,12 @@
 import {
   BookingSummarySchema,
+  DiscoverListSchema,
   EventListSchema,
   MeSchema,
   MyBookingsResponseSchema,
   type BookingSummary,
   type BookingTab,
+  type DiscoverEvent,
   type EventSearchQuery,
   type EventSummary,
   type Me,
@@ -12,7 +14,7 @@ import {
 import { connection } from "next/server";
 import { cache } from "react";
 import { buildMockData } from "./mocks/data";
-import { selectBooking, selectBookings, selectEvents } from "./mocks/queries";
+import { selectBooking, selectBookings, selectDiscover, selectEvents } from "./mocks/queries";
 
 /**
  * The only way screens get data. Every function is typed by `@equeue/contracts`.
@@ -41,7 +43,7 @@ export const getMe = cache(async (): Promise<Me> => {
 /** `GET /me/bookings?tab=` */
 export async function getMyBookings(tab: BookingTab): Promise<BookingSummary[]> {
   const now = await getRequestTime();
-  return MyBookingsResponseSchema.parse(selectBookings(buildMockData(now), tab, now));
+  return MyBookingsResponseSchema.parse(selectBookings(buildMockData(now), tab));
 }
 
 /** `GET /bookings/:id`. `null` when it does not exist (or is not yours). */
@@ -70,4 +72,10 @@ export async function searchEvents(query: EventSearchQuery = {}): Promise<EventS
 export async function getMyEvents(): Promise<EventSummary[]> {
   const { hostedEvents } = buildMockData(await getRequestTime());
   return EventListSchema.parse(hostedEvents);
+}
+
+/** `GET /events/discover`: trending and nearby events to suggest. TODO(F0): the real endpoint. */
+export async function getDiscoverEvents(): Promise<DiscoverEvent[]> {
+  const now = await getRequestTime();
+  return DiscoverListSchema.parse(selectDiscover(buildMockData(now)));
 }

@@ -30,8 +30,8 @@ export default async function QueuePage({ params }: PageProps<"/queue/[id]">) {
     <div className="space-y-6">
       <header className="flex items-center gap-3">
         <Link
-          href="/scheduled"
-          aria-label="Back to scheduled"
+          href="/"
+          aria-label="Back to home"
           className="flex size-11 items-center justify-center rounded-full border border-line transition hover:border-lime/40 hover:text-lime motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime"
         >
           <Icon name="chevron-left" className="size-5" />

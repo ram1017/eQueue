@@ -1,11 +1,12 @@
 import {
+  DiscoverListSchema,
   EventListSchema,
   MeSchema,
   MyBookingsResponseSchema,
 } from "@equeue/contracts";
 import { describe, expect, it } from "vitest";
 import { buildMockData } from "./data";
-import { selectBooking, selectBookings, selectEvents } from "./queries";
+import { selectBooking, selectBookings, selectDiscover, selectEvents } from "./queries";
 
 const NOW = Date.UTC(2026, 11, 14, 9, 37); // 15:07 in India
 const data = buildMockData(NOW);
@@ -20,24 +21,19 @@ describe("mock data", () => {
 
   it("keeps today's events on today even late in the evening", () => {
     const lateNight = buildMockData(Date.UTC(2026, 11, 14, 17, 45)); // 23:15 in India
-    const today = selectBookings(lateNight, "upcoming", Date.UTC(2026, 11, 14, 17, 45));
+    const today = selectBookings(lateNight, "upcoming");
     expect(today.length).toBeGreaterThan(0);
   });
 });
 
 describe("selectBookings", () => {
-  it("upcoming: only active bookings for today, soonest first", () => {
-    const names = selectBookings(data, "upcoming", NOW).map((b) => b.event.name);
-    expect(names).toEqual(["Evening Aarti", "Cloud kitchen pickup"]);
-  });
-
-  it("scheduled: every active booking in date order", () => {
-    const names = selectBookings(data, "scheduled", NOW).map((b) => b.event.name);
+  it("upcoming: every active booking, soonest first", () => {
+    const names = selectBookings(data, "upcoming").map((b) => b.event.name);
     expect(names).toEqual(["Evening Aarti", "Cloud kitchen pickup", "Temple darshan", "Food festival entry"]);
   });
 
   it("past: finished bookings, most recent first", () => {
-    const rows = selectBookings(data, "past", NOW);
+    const rows = selectBookings(data, "past");
     expect(rows.map((b) => b.status)).toEqual(["served", "no_show", "served"]);
     expect(rows.map((b) => b.event.name)).toEqual(["Evening Aarti", "Cafe table", "Temple darshan"]);
   });
@@ -70,5 +66,17 @@ describe("selectEvents", () => {
 
   it("returns nothing when nothing matches", () => {
     expect(selectEvents(data, { q: "zzz" })).toEqual([]);
+  });
+});
+
+describe("selectDiscover", () => {
+  it("suggests joinable events the user is not in, trending first, then soonest", () => {
+    const rows = selectDiscover(data);
+    expect(rows.map((e) => [e.name, e.reason])).toEqual([
+      ["Cafe table", "trending"],
+      ["Sunrise yoga", "nearby"],
+      ["Comic book fair", "nearby"],
+    ]);
+    expect(DiscoverListSchema.parse(rows)).toHaveLength(3);
   });
 });

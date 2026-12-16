@@ -1,4 +1,4 @@
-import type { BookingSummary, BookingTab, EventStatus, EventSummary } from "@equeue/contracts";
+import type { BookingSummary, BookingTab, DiscoverEvent, EventStatus, EventSummary } from "@equeue/contracts";
 import { BOOKING_OUTCOME } from "@/config/booking";
 import { formatClock, formatClockParts, formatDayLabel, formatMinutes, formatWhen } from "@/lib/format/time";
 import type { TicketBadge, TicketData } from "@/types";
@@ -63,16 +63,10 @@ export function bookingToTicket(booking: BookingSummary, { tab, nowMs, highlight
   }
 
   const eta = booking.etaMinutes === null ? "" : ` · ~${formatMinutes(booking.etaMinutes)}`;
-  const whenLine =
-    tab === "scheduled" && booking.arriveBy
-      ? `${event.venue} · arrive by ${formatClock(booking.arriveBy)}`
-      : `${event.venue} · ${formatWhen(event.startsAt, nowMs)}`;
-  const badge: TicketBadge =
-    tab === "scheduled"
-      ? { label: "Track ›", tone: "lime" }
-      : highlighted
-        ? { label: "Live", tone: "lime", pulse: true }
-        : { label: "Waiting", tone: "neutral" };
+  const whenLine = `${event.venue} · ${formatWhen(event.startsAt, nowMs)}`;
+  const badge: TicketBadge = highlighted
+    ? { label: "Live", tone: "lime", pulse: true }
+    : { label: "Waiting", tone: "neutral" };
 
   return {
     ...base,
@@ -87,7 +81,7 @@ export function bookingToTicket(booking: BookingSummary, { tab, nowMs, highlight
 /** The part of an event a host ticket needs. */
 export type HostEventSource = Omit<EventSummary, "estWaitMinutes" | "maxGroupSize">;
 
-/** An event the user hosts, as a ticket card on the Create tab. */
+/** An event the user hosts, as a ticket card under Activity › Hosted. */
 export function hostEventToTicket(event: HostEventSource, nowMs: number): TicketData {
   const isDraft = event.status === "draft";
   return {
@@ -98,5 +92,66 @@ export function hostEventToTicket(event: HostEventSource, nowMs: number): Ticket
     figureCaption: isDraft ? "draft" : "waiting",
     badge: EVENT_STATUS_BADGE[event.status],
     href: `/host/${event.id}`,
+  };
+}
+
+export type HostedGroup<T extends Pick<EventSummary, "status" | "startsAt">> = {
+  key: "live" | "coming" | "finished";
+  label: string;
+  events: T[];
+};
+
+const HOSTED_GROUP: Record<EventStatus, HostedGroup<EventSummary>["key"]> = {
+  open: "live",
+  paused: "live",
+  scheduled: "coming",
+  draft: "coming",
+  closed: "finished",
+};
+
+/** Activity › Hosted: running events first, then what is coming, then finished. Empty groups are dropped. */
+export function groupHostedEvents<T extends Pick<EventSummary, "status" | "startsAt">>(events: readonly T[]): HostedGroup<T>[] {
+  const groups: HostedGroup<T>[] = [
+    { key: "live", label: "Live now", events: [] },
+    { key: "coming", label: "Coming up", events: [] },
+    { key: "finished", label: "Finished", events: [] },
+  ];
+  const byStart = (a: T, b: T) => Date.parse(a.startsAt) - Date.parse(b.startsAt);
+  for (const event of [...events].sort(byStart)) {
+    groups.find((group) => group.key === HOSTED_GROUP[event.status])!.events.push(event);
+  }
+  groups[2].events.reverse(); // most recent finished first
+  return groups.filter((group) => group.events.length > 0);
+}
+
+/** What a discovery card shows. */
+export type DiscoverCard = {
+  id: string;
+  href: string;
+  title: string;
+  /** Venue and day. */
+  subtitle: string;
+  /** Queue now, or when it opens. */
+  detail: string;
+  badge: TicketBadge;
+};
+
+const DISCOVER_BADGE: Record<DiscoverEvent["reason"], TicketBadge> = {
+  trending: { label: "Trending", tone: "ok" },
+  nearby: { label: "Nearby", tone: "neutral" },
+};
+
+/** A suggested event, as a card in "A queue you don't want to miss". */
+export function discoverToCard(event: DiscoverEvent, nowMs: number): DiscoverCard {
+  const live = event.status === "open";
+  return {
+    id: event.id,
+    href: `/e/${event.code}`,
+    title: event.name,
+    subtitle: `${event.venue} · ${formatDayLabel(event.startsAt, nowMs)}`,
+    detail: live
+      ? `${event.inQueue} in queue · ~${formatMinutes(event.estWaitMinutes)}`
+      : `Opens ${formatClock(event.startsAt)}`,
+    badge: live ? { ...DISCOVER_BADGE[event.reason], pulse: true } : DISCOVER_BADGE[event.reason],
   };
 }

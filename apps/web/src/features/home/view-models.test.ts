@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { buildMockData } from "@/lib/api/mocks/data";
-import { selectBookings } from "@/lib/api/mocks/queries";
-import { bookingToTicket, hostEventToTicket } from "./view-models";
+import { selectBookings, selectDiscover } from "@/lib/api/mocks/queries";
+import { bookingToTicket, discoverToCard, groupHostedEvents, hostEventToTicket } from "./view-models";
 
 const NOW = Date.UTC(2026, 11, 14, 9, 37); // 15:07 in India
 const data = buildMockData(NOW);
-const find = (tab: "upcoming" | "scheduled" | "past", name: string) => {
-  const booking = selectBookings(data, tab, NOW).find((b) => b.event.name === name);
+const find = (tab: "upcoming" | "past", name: string) => {
+  const booking = selectBookings(data, tab).find((b) => b.event.name === name);
   if (!booking) throw new Error(`fixture missing: ${name}`);
   return booking;
 };
@@ -31,16 +31,10 @@ describe("bookingToTicket", () => {
     expect(ticket.figure).toBe("4");
   });
 
-  it("scheduled: tells the person when to arrive and offers tracking", () => {
-    const ticket = bookingToTicket(find("scheduled", "Evening Aarti"), { tab: "scheduled", nowMs: NOW });
-    expect(ticket.subtitle).toMatch(/^Main Hall · arrive by \d{1,2}:\d{2} (am|pm)$/);
-    expect(ticket.badge).toEqual({ label: "Track ›", tone: "lime" });
-  });
-
-  it("scheduled for later: shows the start time and the reminder state", () => {
-    const withReminder = bookingToTicket(find("scheduled", "Temple darshan"), { tab: "scheduled", nowMs: NOW });
+  it("upcoming for later: shows the start time and the reminder state", () => {
+    const withReminder = bookingToTicket(find("upcoming", "Temple darshan"), { tab: "upcoming", nowMs: NOW });
     expect(withReminder).toMatchObject({ figure: "6:30", figureCaption: "am", badge: { label: "Reminder on", tone: "ok" } });
-    const without = bookingToTicket(find("scheduled", "Food festival entry"), { tab: "scheduled", nowMs: NOW });
+    const without = bookingToTicket(find("upcoming", "Food festival entry"), { tab: "upcoming", nowMs: NOW });
     expect(without.badge).toEqual({ label: "Reminder off", tone: "neutral" });
   });
 
@@ -51,7 +45,7 @@ describe("bookingToTicket", () => {
   });
 
   it("past: outcome figure, caption and tone per status, no link", () => {
-    const [served, noShow] = selectBookings(data, "past", NOW).map((b) => bookingToTicket(b, { tab: "past", nowMs: NOW }));
+    const [served, noShow] = selectBookings(data, "past").map((b) => bookingToTicket(b, { tab: "past", nowMs: NOW }));
     expect(served).toMatchObject({ figure: "✓", figureCaption: "served", badge: { label: "Served", tone: "ok" } });
     expect(noShow).toMatchObject({ figure: "–", figureCaption: "no-show", badge: { label: "No-show", tone: "alert" } });
     expect(served.href).toBeUndefined();
@@ -75,5 +69,40 @@ describe("hostEventToTicket", () => {
   it("shows a dash for a draft", () => {
     const ticket = hostEventToTicket(data.hostedEvents[1], NOW);
     expect(ticket).toMatchObject({ figure: "–", figureCaption: "draft", badge: { label: "Draft" } });
+  });
+});
+
+describe("groupHostedEvents", () => {
+  const at = (status: "open" | "paused" | "scheduled" | "draft" | "closed", day: number) => ({
+    status,
+    startsAt: new Date(Date.UTC(2026, 11, day)).toISOString(),
+  });
+
+  it("puts running events first, then coming up, then finished newest first, skipping empty groups", () => {
+    const groups = groupHostedEvents([at("closed", 1), at("draft", 20), at("open", 14), at("closed", 5), at("paused", 13)]);
+    expect(groups.map((g) => g.label)).toEqual(["Live now", "Coming up", "Finished"]);
+    expect(groups[0].events.map((e) => e.status)).toEqual(["paused", "open"]);
+    expect(groups[2].events.map((e) => e.startsAt.slice(8, 10))).toEqual(["05", "01"]);
+    expect(groupHostedEvents([at("draft", 2)]).map((g) => g.key)).toEqual(["coming"]);
+  });
+});
+
+describe("discoverToCard", () => {
+  const [cafe, yoga] = selectDiscover(data);
+
+  it("live event: queue size and wait, with a pulsing reason chip", () => {
+    expect(discoverToCard(cafe, NOW)).toMatchObject({
+      title: "Cafe table",
+      href: "/e/BR3W7A",
+      detail: "18 in queue · ~20 min",
+      badge: { label: "Trending", tone: "ok", pulse: true },
+    });
+  });
+
+  it("not started yet: when it opens, no pulse", () => {
+    const card = discoverToCard(yoga, NOW);
+    expect(card.subtitle).toBe("Riverside Park · Tomorrow");
+    expect(card.detail).toMatch(/^Opens 6:00 am$/);
+    expect(card.badge).toEqual({ label: "Nearby", tone: "neutral" });
   });
 });

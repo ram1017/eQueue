@@ -8,5 +8,5 @@ import { leaveBooking } from "@/lib/api";
 export async function leaveQueueAction(bookingId: string): Promise<void> {
   if (!IdSchema.safeParse(bookingId).success) throw new Error("Invalid booking id");
   await leaveBooking(bookingId);
-  redirect("/scheduled");
+  redirect("/");
 }
