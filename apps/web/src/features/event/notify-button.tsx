@@ -24,8 +24,16 @@ export function NotifyButton({ eventId, code, on }: NotifyButtonProps) {
 
   return (
     <div className="space-y-3">
-      <Button type="button" wide variant={optimistic ? "ghost" : "lime"} onClick={toggle} disabled={isPending} aria-pressed={optimistic}>
-        {optimistic ? "✓ We'll notify you" : "Notify me when it opens"}
+      <Button
+        type="button"
+        wide
+        variant={optimistic ? "ghost" : "lime"}
+        onClick={toggle}
+        loading={isPending}
+        done={optimistic && !isPending}
+        aria-pressed={optimistic}
+      >
+        {optimistic ? "We'll notify you" : "Notify me when it opens"}
       </Button>
       <p className="text-center text-xs text-muted" aria-live="polite">
         {optimistic ? "Tap again to stop. You can also find it under Activity." : "You can join once the host opens the queue."}

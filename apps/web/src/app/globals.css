@@ -27,3 +27,53 @@
     display: none;
   }
 }
+
+/*
+ * Scroll-driven queue motion (pure CSS, no JS on scroll). Where scroll timelines are not supported (Firefox today),
+ * the footer strip keeps its timed loop and the header line is not shown. Reduced motion: everything stays still.
+ */
+@keyframes queue-scroll {
+  from { mask-position: 0 center; }
+  to { mask-position: -16rem center; } /* eight slots of 2rem */
+}
+@keyframes queue-arrive {
+  0%, 80% { transform: scale(1); opacity: 0; }
+  100% { transform: scale(2.2); opacity: 0.7; }
+}
+@keyframes queue-progress {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
+/* Footer dots: glide forward as the strip scrolls into view; the front one reaches the ring when the page ends. */
+@utility queue-strip-motion {
+  animation: var(--animate-queue-flow);
+  @supports (animation-timeline: view()) {
+    animation: queue-scroll linear both;
+    animation-timeline: view();
+    animation-range: entry 0% cover 35%;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+/* The ring around the counter: lights up as the last dot arrives. */
+@utility queue-ring-motion {
+  animation: var(--animate-queue-ping);
+  @supports (animation-timeline: view()) {
+    animation: queue-arrive linear both;
+    animation-timeline: view();
+    animation-range: entry 0% cover 35%;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+/* Header line: fills from left to right with the page's scroll. */
+@utility queue-progress-motion {
+  animation: queue-progress linear both;
+  animation-timeline: scroll(root);
+}

@@ -31,8 +31,8 @@ export function ShareActions({ code, name }: ShareActionsProps) {
 
   return (
     <div className="grid grid-cols-2 gap-3">
-      <Button type="button" variant="ghost" onClick={copy}>
-        <span aria-live="polite">{copied ? "Copied ✓" : "Copy link"}</span>
+      <Button type="button" variant="ghost" onClick={copy} done={copied}>
+        <span aria-live="polite">{copied ? "Copied" : "Copy link"}</span>
       </Button>
       <Button type="button" variant="ghost" onClick={share}>
         Share

@@ -1,27 +1,19 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionLabel } from "@/components/ui/section-label";
-import { Skeleton } from "@/components/ui/skeleton";
 import { EventList } from "@/features/home/event-list";
 import { SearchBox } from "@/features/home/search-box";
-import { TicketListSkeleton } from "@/features/home/ticket-list-skeleton";
 import { getRequestTime, searchEvents } from "@/lib/api";
 
 export const metadata: Metadata = { title: "Search" };
 
 const MAX_QUERY_LENGTH = 60;
 
-// The page itself is static; only the part that reads `?q=` waits for the request.
-export default function SearchPage({ searchParams }: PageProps<"/search">) {
-  return (
-    <Suspense fallback={<SearchSkeleton />}>
-      <SearchView searchParams={searchParams} />
-    </Suspense>
-  );
-}
-
-async function SearchView({ searchParams }: Pick<PageProps<"/search">, "searchParams">) {
+/**
+ * Waits for `?q=` inside the home layout's Suspense boundary (no boundary of its own: a new one would flash a
+ * skeleton on every switch to this tab).
+ */
+export default async function SearchPage({ searchParams }: PageProps<"/search">) {
   const { q } = await searchParams;
   const query = (typeof q === "string" ? q : "").trim().slice(0, MAX_QUERY_LENGTH);
   const events = await searchEvents({ q: query });
@@ -43,15 +35,6 @@ async function SearchView({ searchParams }: Pick<PageProps<"/search">, "searchPa
           description={query ? "Check the spelling, or try the event code." : "Check back soon, or enter a code you were given."}
         />
       )}
-    </div>
-  );
-}
-
-function SearchSkeleton() {
-  return (
-    <div aria-hidden className="space-y-6">
-      <Skeleton className="h-14 rounded-full" />
-      <TicketListSkeleton />
     </div>
   );
 }

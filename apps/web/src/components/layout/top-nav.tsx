@@ -3,9 +3,10 @@ import { Suspense } from "react";
 import { ButtonLink } from "@/components/ui/button";
 import { Logo } from "@/components/ui/logo";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ScrollQueueBar } from "./scroll-queue-bar";
 import { UserAvatar } from "./user-avatar";
 
-/** Sticky glass bar: brand, "Enter code" (from md) and the profile button. */
+/** Sticky glass bar: brand, "Enter code" (from md) and the profile button. Its bottom edge is the scroll queue bar. */
 export function TopNav() {
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-bg/70 backdrop-blur-xl">
@@ -26,6 +27,10 @@ export function TopNav() {
           <UserAvatar />
         </Suspense>
       </div>
+      {/* reads the URL; on dynamic routes that must sit in Suspense */}
+      <Suspense fallback={null}>
+        <ScrollQueueBar />
+      </Suspense>
     </header>
   );
 }

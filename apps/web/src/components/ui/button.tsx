@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ButtonHTMLAttributes, ComponentProps } from "react";
 import type { WithClassName } from "@/types";
+import { Icon } from "./icons";
 
 export type ButtonVariant = "lime" | "ink" | "ghost" | "danger";
 
@@ -11,6 +12,14 @@ const variants: Record<ButtonVariant, string> = {
   ghost: "bg-transparent text-text ring-1 ring-line hover:bg-surface hover:ring-lime/30",
 };
 
+/** The busy fill inside each look: a shade that reads on that button's colour. */
+const fills: Record<ButtonVariant, string> = {
+  lime: "bg-ink/15",
+  ink: "bg-lime/15",
+  danger: "bg-alert/25",
+  ghost: "bg-lime/15",
+};
+
 export type ButtonStyleProps = { variant?: ButtonVariant; wide?: boolean };
 
 /** One place for button looks, shared by `Button` and `ButtonLink`. */
@@ -19,26 +28,43 @@ export function buttonClasses({ variant = "lime", wide }: ButtonStyleProps, clas
     transition duration-200 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100
     focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime
     disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none disabled:active:scale-100
+    aria-busy:cursor-progress aria-busy:opacity-100
     ${wide ? "w-full" : ""} ${variants[variant]} ${className}`;
 }
 
-export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & ButtonStyleProps & { loading?: boolean };
+export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> &
+  ButtonStyleProps & {
+    /** Working: a fill sweeps across and a spinner shows. The button stays full colour, not faded like disabled. */
+    loading?: boolean;
+    /** Just finished: the fill completes and a check shows. Pair it with past-tense text, e.g. "Queue opened". */
+    done?: boolean;
+  };
 
-export function Button({ variant, wide, loading, disabled, className = "", children, ...rest }: ButtonProps) {
+export function Button({ variant = "lime", wide, loading, done, disabled, className = "", children, ...rest }: ButtonProps) {
   return (
     <button
       {...rest}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
-      className={buttonClasses({ variant, wide }, className)}
+      className={buttonClasses({ variant, wide }, `overflow-hidden ${className}`)}
     >
-      {loading && (
+      {(loading || done) && (
         <span
           aria-hidden
-          className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
+          className={`pointer-events-none absolute inset-0 origin-left ${fills[variant]}
+            ${done ? "scale-x-100 transition-transform duration-300" : "animate-progress-fill motion-reduce:scale-x-100 motion-reduce:animate-none"}`}
         />
       )}
-      {children}
+      <span className="relative inline-flex items-center justify-center gap-2">
+        {loading && (
+          <span
+            aria-hidden
+            className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
+          />
+        )}
+        {done && !loading && <Icon name="check" className="size-5" />}
+        {children}
+      </span>
     </button>
   );
 }

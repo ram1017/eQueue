@@ -7,6 +7,7 @@ export type IconName =
   | "clock"
   | "user"
   | "plus"
+  | "check"
   | "chevron-left"
   | "ticket"
   | "alert"

@@ -24,6 +24,7 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   plus: <path d="M12 5v14M5 12h14" />,
+  check: <path d="m5 12.5 4.5 4.5L19 7" />,
   "chevron-left": <path d="m15 6-6 6 6 6" />,
   ticket: (
     <>
