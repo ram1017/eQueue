@@ -8,7 +8,10 @@ import { formatClock, formatDayLabel } from "@/lib/format/time";
 
 export const metadata: Metadata = { title: "Event created" };
 
-/** After creating: the code to share, big, with copy and share. A draft has nothing to share yet. */
+/**
+ * After creating: the code to share, big, with copy and share. Queue open now: "Queue is open".
+ * Saved for later: "Event saved", with the planned opening time. A draft has nothing to share yet.
+ */
 export default async function EventCreatedPage({ params }: PageProps<"/events/[id]/done">) {
   const { id } = await params;
   if (!IdSchema.safeParse(id).success) notFound();
@@ -16,6 +19,8 @@ export default async function EventCreatedPage({ params }: PageProps<"/events/[i
   if (!event) notFound();
   if (event.status === "draft") redirect("/activity?view=hosted");
   const nowMs = await getRequestTime();
+  const queueOpen = event.status === "open" || event.status === "live";
+  const planned = event.queueOpensAt;
 
   return (
     <div className="mx-auto max-w-md space-y-8 pt-4 text-center">
@@ -23,23 +28,33 @@ export default async function EventCreatedPage({ params }: PageProps<"/events/[i
         <span className="mx-auto flex size-14 items-center justify-center rounded-full bg-lime/10 text-2xl text-lime ring-1 ring-lime/30">
           ✓
         </span>
-        <h1 className="mt-5 font-display text-3xl font-semibold tracking-tight">You&apos;re live</h1>
+        <h1 className="mt-5 font-display text-3xl font-semibold tracking-tight">{queueOpen ? "Queue is open" : "Event saved"}</h1>
         <p className="mt-2 text-muted">
-          {event.name} · {formatDayLabel(event.startsAt, nowMs)}, {formatClock(event.startsAt)}
+          {event.name} · starts {formatDayLabel(event.startsAt, nowMs)}, {formatClock(event.startsAt)}
         </p>
+        {!queueOpen && (
+          <p className="mt-1 text-sm text-muted">
+            {planned
+              ? `Planned to open the queue ${formatDayLabel(planned, nowMs)}, ${formatClock(planned)}. Open it from the event when you are ready.`
+              : "Open the queue from the event when you are ready."}
+          </p>
+        )}
       </div>
 
       <div className="rounded-3xl border border-line bg-white/[0.03] p-6">
         <p className="font-mono text-[0.7rem] tracking-[0.17em] text-muted uppercase">Event code</p>
         <p className="mt-3 pl-[0.35em] font-mono text-5xl font-medium tracking-[0.35em] text-lime-soft">{event.code}</p>
-        <p className="mt-4 text-sm text-muted">Visitors enter this code on eQueue, or open your link, to join the queue.</p>
+        <p className="mt-4 text-sm text-muted">
+          {queueOpen
+            ? "Visitors enter this code on eQueue, or open your link, to join the queue."
+            : "Share it now: visitors can join once you open the queue."}
+        </p>
       </div>
 
       <ShareActions code={event.code} name={event.name} />
 
-      {/* TODO(F5): "Open host console" once /host/[eventId] exists. */}
-      <ButtonLink href="/activity?view=hosted" wide>
-        Go to my events
+      <ButtonLink href={`/host/${event.id}`} wide>
+        Manage event
       </ButtonLink>
     </div>
   );

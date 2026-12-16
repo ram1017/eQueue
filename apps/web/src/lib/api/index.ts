@@ -3,6 +3,8 @@ import {
   CreateEventRequestSchema,
   CreateEventResponseSchema,
   DiscoverListSchema,
+  HostEventSchema,
+  UpdateEventRequestSchema,
   EventListSchema,
   MeSchema,
   MyBookingsResponseSchema,
@@ -10,6 +12,8 @@ import {
   type BookingTab,
   type CreateEventRequest,
   type DiscoverEvent,
+  type HostEvent,
+  type UpdateEventRequest,
   type EventSearchQuery,
   type EventSummary,
   type Me,
@@ -17,7 +21,15 @@ import {
 import { connection } from "next/server";
 import { cache } from "react";
 import { buildMockData } from "./mocks/data";
-import { createMockEvent, createdMockEvents } from "./mocks/store";
+import {
+  advanceMockEvent,
+  createMockEvent,
+  mockHostedEvent,
+  mockHostedEvents,
+  removeFromMockQueue,
+  serveNextMock,
+  updateMockDraft,
+} from "./mocks/store";
 import { selectBooking, selectBookings, selectDiscover, selectEvents } from "./mocks/queries";
 
 /**
@@ -74,8 +86,7 @@ export async function searchEvents(query: EventSearchQuery = {}): Promise<EventS
 
 /** `GET /me/events` */
 export async function getMyEvents(): Promise<EventSummary[]> {
-  const { hostedEvents } = buildMockData(await getRequestTime());
-  return EventListSchema.parse([...createdMockEvents(), ...hostedEvents]);
+  return EventListSchema.parse(mockHostedEvents(await getRequestTime()));
 }
 
 /** `GET /events/discover`: trending and nearby events to suggest. TODO(F0): the real endpoint. */
@@ -84,14 +95,48 @@ export async function getDiscoverEvents(): Promise<DiscoverEvent[]> {
   return DiscoverListSchema.parse(selectDiscover(buildMockData(now)));
 }
 
-/** `GET /me/events/:id`: one event you host. `null` when it does not exist (or is not yours). */
-export async function getHostedEvent(eventId: string): Promise<EventSummary | null> {
-  const events = await getMyEvents();
-  return events.find((event) => event.id === eventId) ?? null;
+/** `GET /me/events/:id`: one event you host, with its queue. `null` when it does not exist (or is not yours). */
+export async function getHostedEvent(eventId: string): Promise<HostEvent | null> {
+  const event = mockHostedEvent(await getRequestTime(), eventId);
+  return event && HostEventSchema.parse(event);
 }
 
 /** `POST /events`. Mocked: kept in memory until the dev server restarts. TODO(F2): call the real endpoint. */
 export async function createEvent(request: CreateEventRequest): Promise<EventSummary> {
-  await getRequestTime();
-  return CreateEventResponseSchema.parse(createMockEvent(CreateEventRequestSchema.parse(request)));
+  const now = await getRequestTime();
+  return CreateEventResponseSchema.parse(createMockEvent(now, CreateEventRequestSchema.parse(request)));
+}
+
+/** A host action the event's state does not allow (e.g. starting before the queue is open). The API answers 409. */
+export class HostActionError extends Error {}
+
+function hostResult(event: HostEvent | null, message: string): HostEvent {
+  if (!event) throw new HostActionError(message);
+  return HostEventSchema.parse(event);
+}
+
+/** `PUT /events/:id`: finish or change a draft. TODO(F2). */
+export async function updateDraft(eventId: string, request: UpdateEventRequest): Promise<HostEvent> {
+  const now = await getRequestTime();
+  return hostResult(updateMockDraft(now, eventId, UpdateEventRequestSchema.parse(request)), "Only drafts can be edited");
+}
+
+/** `POST /events/:id/open-queue`: a saved event starts taking people. TODO(F5). */
+export async function openEventQueue(eventId: string): Promise<HostEvent> {
+  return hostResult(advanceMockEvent(await getRequestTime(), eventId, "openQueue"), "This queue cannot be opened now");
+}
+
+/** `POST /events/:id/start`: a queued event starts serving. TODO(F5). */
+export async function startEvent(eventId: string): Promise<HostEvent> {
+  return hostResult(advanceMockEvent(await getRequestTime(), eventId, "start"), "This event cannot be started now");
+}
+
+/** `POST /events/:id/next`: the first party has been served. TODO(F5). */
+export async function serveNext(eventId: string): Promise<HostEvent> {
+  return hostResult(serveNextMock(await getRequestTime(), eventId), "Nobody to serve");
+}
+
+/** `POST /events/:id/queue/:bookingId/remove`: take one party out of the line. TODO(F5). */
+export async function removeFromQueue(eventId: string, bookingId: string): Promise<HostEvent> {
+  return hostResult(removeFromMockQueue(await getRequestTime(), eventId, bookingId), "That party is no longer in the queue");
 }

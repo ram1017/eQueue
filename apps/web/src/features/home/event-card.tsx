@@ -18,6 +18,7 @@ export type EventCardProps = WithClassName & { event: EventCardEvent; nowMs: num
 function describe(event: EventCardEvent, nowMs: number): { detail: string; chip: { label: string; tone: Tone } } {
   switch (event.status) {
     case "open":
+    case "live":
       return {
         detail: `${event.venue} · ${event.inQueue} in queue`,
         chip: { label: `~${formatMinutes(event.estWaitMinutes)}`, tone: "ok" },

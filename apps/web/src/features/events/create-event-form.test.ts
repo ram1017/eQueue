@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_CREATE_EVENT, parseCreateEventForm, readCreateEventValues, type CreateEventValues } from "./create-event-form";
+import { EMPTY_CREATE_EVENT, hostEventToFormValues, parseCreateEventForm, readCreateEventValues, type CreateEventValues } from "./create-event-form";
 
 const NOW = Date.UTC(2026, 11, 14, 9, 37); // 15:07 in India, 14 Dec 2026
 
@@ -12,6 +12,7 @@ const valid: CreateEventValues = {
   lat: "12.9716",
   lng: "77.5946",
   estimateWait: "on",
+  queueNow: "on",
   description: "  ",
 };
 
@@ -30,6 +31,8 @@ describe("parseCreateEventForm", () => {
         maxPartySize: 4,
         description: undefined,
         intent: "publish",
+        queueOpens: "now",
+        queueOpensAt: undefined,
       },
     });
   });
@@ -39,6 +42,25 @@ describe("parseCreateEventForm", () => {
     expect(off.ok && off.request.minPerPerson).toBeUndefined();
     const on = parseCreateEventForm({ ...valid, estimateWait: "on", minPerPerson: "7" }, NOW);
     expect(on.ok && on.request.minPerPerson).toBe(7);
+  });
+
+  it("opens the queue at a planned time when 'open now' is off", () => {
+    const result = parseCreateEventForm({ ...valid, queueNow: "", queueDate: "2026-12-14", queueTime: "16:00" }, NOW);
+    expect(result.ok && result.request).toMatchObject({ queueOpens: "scheduled", queueOpensAt: "2026-12-14T16:00:00+05:30" });
+  });
+
+  it("asks for a queue time that is in the future and not after the event starts", () => {
+    const missing = parseCreateEventForm({ ...valid, queueNow: "" }, NOW);
+    expect(missing).toEqual({ ok: false, errors: { queueOpensAt: "Pick when the queue opens." } });
+    const past = parseCreateEventForm({ ...valid, queueNow: "", queueDate: "2026-12-14", queueTime: "15:00" }, NOW);
+    expect(past).toEqual({ ok: false, errors: { queueOpensAt: "Pick a time in the future." } });
+    const late = parseCreateEventForm({ ...valid, queueNow: "", queueDate: "2026-12-14", queueTime: "18:00" }, NOW);
+    expect(late).toEqual({ ok: false, errors: { queueOpensAt: "The queue must open before the event starts." } });
+  });
+
+  it("ignores the queue time while 'open now' is on", () => {
+    const result = parseCreateEventForm({ ...valid, queueDate: "2020-01-01", queueTime: "00:00" }, NOW);
+    expect(result.ok && result.request.queueOpensAt).toBeUndefined();
   });
 
   it("keeps a draft a draft", () => {
@@ -84,5 +106,42 @@ describe("readCreateEventValues", () => {
     expect(values.place).toBe("");
     expect(values.minPerPerson).toBe("3");
     expect(values.estimateWait).toBe("");
+    expect(values.queueNow).toBe("");
+  });
+});
+
+describe("hostEventToFormValues", () => {
+  it("fills the form from a saved draft, switches included", () => {
+    const values = hostEventToFormValues({
+      name: "Diwali mela entry",
+      venue: "Fairground",
+      startsAt: "2026-12-18T12:30:00.000Z",
+      lat: 12.9,
+      lng: 77.6,
+      minPerPerson: 5,
+      maxGroupSize: 5,
+      description: "Gate 3",
+      queueOpensAt: "2026-12-18T10:30:00.000Z",
+    });
+    expect(values).toMatchObject({
+      name: "Diwali mela entry",
+      place: "Fairground",
+      date: "2026-12-18",
+      time: "18:00",
+      lat: "12.9",
+      lng: "77.6",
+      estimateWait: "on",
+      minPerPerson: "5",
+      maxPartySize: "5",
+      description: "Gate 3",
+      queueNow: "",
+      queueDate: "2026-12-18",
+      queueTime: "16:00",
+    });
+  });
+
+  it("leaves optional parts off when the draft has none", () => {
+    const values = hostEventToFormValues({ name: "X", venue: "Y", startsAt: "2026-12-18T12:30:00.000Z", maxGroupSize: 2 });
+    expect(values).toMatchObject({ lat: "", lng: "", estimateWait: "", minPerPerson: "3", queueNow: "on", description: "" });
   });
 });

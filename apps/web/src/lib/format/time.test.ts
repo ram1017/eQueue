@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  zonedParts,
   zonedIso,
   dateKey,
   formatClock,
@@ -109,5 +110,17 @@ describe("zonedIso", () => {
     expect(zonedIso("", "17:00")).toBeNull();
     expect(zonedIso("2026-12-14", "5pm")).toBeNull();
     expect(zonedIso("2026-13-40", "17:00")).toBeNull();
+  });
+});
+
+describe("zonedParts", () => {
+  it("splits an instant into the form's date and time, India time", () => {
+    expect(zonedParts("2026-12-14T11:30:00.000Z")).toEqual({ date: "2026-12-14", time: "17:00" });
+    expect(zonedParts("2026-12-14T19:00:00.000Z")).toEqual({ date: "2026-12-15", time: "00:30" });
+  });
+
+  it("round-trips with zonedIso", () => {
+    const { date, time } = zonedParts("2026-12-20T03:30:00.000Z");
+    expect(Date.parse(zonedIso(date, time)!)).toBe(Date.parse("2026-12-20T03:30:00.000Z"));
   });
 });

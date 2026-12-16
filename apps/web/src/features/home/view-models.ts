@@ -1,4 +1,5 @@
 import type { BookingSummary, BookingTab, DiscoverEvent, EventStatus, EventSummary } from "@equeue/contracts";
+import { acceptsJoins } from "@equeue/domain";
 import { BOOKING_OUTCOME } from "@/config/booking";
 import { formatClock, formatClockParts, formatDayLabel, formatMinutes, formatWhen } from "@/lib/format/time";
 import type { TicketBadge, TicketData } from "@/types";
@@ -8,8 +9,19 @@ export const EVENT_STATUS_BADGE: Record<EventStatus, TicketBadge> = {
   draft: { label: "Draft", tone: "neutral" },
   scheduled: { label: "Scheduled", tone: "neutral" },
   open: { label: "Open", tone: "ok" },
+  live: { label: "Live", tone: "lime", pulse: true },
   paused: { label: "Paused", tone: "alert" },
   closed: { label: "Closed", tone: "neutral" },
+};
+
+/** The host's words for the same statuses: saved, queued (people joining), live (serving). */
+export const HOST_STATUS_BADGE: Record<EventStatus, TicketBadge> = {
+  draft: { label: "Draft", tone: "neutral" },
+  scheduled: { label: "Saved", tone: "neutral" },
+  open: { label: "Queued", tone: "ok" },
+  live: { label: "Live", tone: "lime", pulse: true },
+  paused: { label: "Paused", tone: "alert" },
+  closed: { label: "Finished", tone: "neutral" },
 };
 
 export type BookingTicketContext = {
@@ -81,39 +93,41 @@ export function bookingToTicket(booking: BookingSummary, { tab, nowMs, highlight
 /** The part of an event a host ticket needs. */
 export type HostEventSource = Omit<EventSummary, "estWaitMinutes" | "maxGroupSize">;
 
-/** An event the user hosts, as a ticket card under Activity › Hosted. */
+/** An event the user hosts, as a ticket card under Activity › Hosted. A draft opens the form; the rest, the host page. */
 export function hostEventToTicket(event: HostEventSource, nowMs: number): TicketData {
-  const isDraft = event.status === "draft";
+  const notOpen = event.status === "draft" || event.status === "scheduled";
   return {
     id: event.id,
     title: event.name,
     subtitle: `Code ${event.code} · ${formatDayLabel(event.startsAt, nowMs)}`,
-    figure: isDraft ? "–" : String(event.inQueue),
-    figureCaption: isDraft ? "draft" : "waiting",
-    badge: EVENT_STATUS_BADGE[event.status],
-    href: `/host/${event.id}`,
+    figure: notOpen ? "–" : String(event.inQueue),
+    figureCaption: event.status === "draft" ? "draft" : notOpen ? "not open" : "waiting",
+    badge: HOST_STATUS_BADGE[event.status],
+    href: event.status === "draft" ? `/events/${event.id}/edit` : `/host/${event.id}`,
   };
 }
 
 export type HostedGroup<T extends Pick<EventSummary, "status" | "startsAt">> = {
-  key: "live" | "coming" | "drafts" | "finished";
+  key: "live" | "queued" | "saved" | "drafts" | "finished";
   label: string;
   events: T[];
 };
 
 const HOSTED_GROUP: Record<EventStatus, HostedGroup<EventSummary>["key"]> = {
-  open: "live",
+  live: "live",
   paused: "live",
-  scheduled: "coming",
+  open: "queued",
+  scheduled: "saved",
   draft: "drafts",
   closed: "finished",
 };
 
-/** Activity › Hosted: running events, what is coming, drafts, then finished. Empty groups are dropped. */
+/** Activity › Hosted: Live (serving), Queued (people joining), Saved, Drafts, Finished. Empty groups are dropped. */
 export function groupHostedEvents<T extends Pick<EventSummary, "status" | "startsAt">>(events: readonly T[]): HostedGroup<T>[] {
   const groups: HostedGroup<T>[] = [
-    { key: "live", label: "Live now", events: [] },
-    { key: "coming", label: "Coming up", events: [] },
+    { key: "live", label: "Live", events: [] },
+    { key: "queued", label: "Queued", events: [] },
+    { key: "saved", label: "Saved", events: [] },
     { key: "drafts", label: "Drafts", events: [] },
     { key: "finished", label: "Finished", events: [] },
   ];
@@ -121,7 +135,7 @@ export function groupHostedEvents<T extends Pick<EventSummary, "status" | "start
   for (const event of [...events].sort(byStart)) {
     groups.find((group) => group.key === HOSTED_GROUP[event.status])!.events.push(event);
   }
-  groups[3].events.reverse(); // most recent finished first
+  groups[4].events.reverse(); // most recent finished first
   return groups.filter((group) => group.events.length > 0);
 }
 
@@ -144,7 +158,7 @@ const DISCOVER_BADGE: Record<DiscoverEvent["reason"], TicketBadge> = {
 
 /** A suggested event, as a card in "A queue you don't want to miss". */
 export function discoverToCard(event: DiscoverEvent, nowMs: number): DiscoverCard {
-  const live = event.status === "open";
+  const live = acceptsJoins(event.status);
   return {
     id: event.id,
     href: `/e/${event.code}`,

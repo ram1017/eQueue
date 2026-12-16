@@ -2,8 +2,9 @@ import {
   CreateEventRequestSchema,
   EVENT_LIMITS,
   type CreateEventRequest,
+  type HostEvent,
 } from "@equeue/contracts";
-import { zonedIso } from "@/lib/format/time";
+import { zonedIso, zonedParts } from "@/lib/format/time";
 
 /** Inputs of the create-event form, by `name`. */
 export const CREATE_EVENT_FIELDS = [
@@ -13,6 +14,9 @@ export const CREATE_EVENT_FIELDS = [
   "place",
   "lat",
   "lng",
+  "queueNow",
+  "queueDate",
+  "queueTime",
   "estimateWait",
   "minPerPerson",
   "maxPartySize",
@@ -23,7 +27,10 @@ export type CreateEventField = (typeof CREATE_EVENT_FIELDS)[number];
 export type CreateEventValues = Record<CreateEventField, string>;
 
 /** Where an error shows: under a field, or for the pin (optional, but must be whole), under the map. */
-export type CreateEventErrorKey = Exclude<CreateEventField, "lat" | "lng" | "intent" | "time" | "estimateWait"> | "location";
+export type CreateEventErrorKey =
+  | Exclude<CreateEventField, "lat" | "lng" | "intent" | "time" | "estimateWait" | "queueNow" | "queueDate" | "queueTime">
+  | "location"
+  | "queueOpensAt";
 
 export type CreateEventFormState = {
   /** What was typed, so nothing is lost when the server says no. */
@@ -33,6 +40,7 @@ export type CreateEventFormState = {
   formError?: string;
 };
 
+/** What a field is when the browser did not send it. Switches send "on" only while on, so they read as off. */
 export const EMPTY_CREATE_EVENT: CreateEventValues = {
   name: "",
   date: "",
@@ -40,6 +48,10 @@ export const EMPTY_CREATE_EVENT: CreateEventValues = {
   place: "",
   lat: "",
   lng: "",
+  /** "on": the queue opens as soon as the event is created. Otherwise `queueDate` + `queueTime`. */
+  queueNow: "",
+  queueDate: "",
+  queueTime: "",
   /** "on" when the host wants a time per person; off by default. */
   estimateWait: "",
   minPerPerson: String(EVENT_LIMITS.minPerPerson.default),
@@ -47,6 +59,9 @@ export const EMPTY_CREATE_EVENT: CreateEventValues = {
   description: "",
   intent: "publish",
 };
+
+/** A brand-new form: the queue opens now unless the host plans a time. */
+export const NEW_EVENT_VALUES: CreateEventValues = { ...EMPTY_CREATE_EVENT, queueNow: "on" };
 
 /** Text of every submitted field; a missing one keeps its default. */
 export function readCreateEventValues(form: { get(name: string): unknown }): CreateEventValues {
@@ -58,7 +73,7 @@ export function readCreateEventValues(form: { get(name: string): unknown }): Cre
   return values;
 }
 
-const MESSAGE: Record<Exclude<CreateEventErrorKey, "date">, string> = {
+const MESSAGE: Record<Exclude<CreateEventErrorKey, "date" | "queueOpensAt">, string> = {
   name: `Give it a name of ${EVENT_LIMITS.nameMin} to ${EVENT_LIMITS.nameMax} characters.`,
   place: `Add where it happens, up to ${EVENT_LIMITS.placeMax} characters.`,
   location: "That pin looks off. Tap the map again, or remove it.",
@@ -85,6 +100,15 @@ export function parseCreateEventForm(
   if (!startsAt) errors.date = "Pick a date and a time.";
   else if (Date.parse(startsAt) <= nowMs) errors.date = "Pick a time in the future.";
 
+  const queueNow = values.queueNow === "on";
+  const queueOpensAt = queueNow ? undefined : zonedIso(values.queueDate, values.queueTime);
+  if (!queueNow) {
+    if (!queueOpensAt) errors.queueOpensAt = "Pick when the queue opens.";
+    else if (Date.parse(queueOpensAt) <= nowMs) errors.queueOpensAt = "Pick a time in the future.";
+    else if (startsAt && Date.parse(queueOpensAt) > Date.parse(startsAt))
+      errors.queueOpensAt = "The queue must open before the event starts.";
+  }
+
   const parsed = CreateEventRequestSchema.safeParse({
     name: values.name,
     startsAt: startsAt ?? "",
@@ -95,6 +119,8 @@ export function parseCreateEventForm(
     maxPartySize: toNumber(values.maxPartySize),
     description: values.description.trim() === "" ? undefined : values.description,
     intent: values.intent === "draft" ? "draft" : "publish",
+    queueOpens: queueNow ? "now" : "scheduled",
+    queueOpensAt: queueOpensAt ?? undefined,
   });
 
   if (!parsed.success) {
@@ -108,4 +134,29 @@ export function parseCreateEventForm(
 
   if (!parsed.success || Object.keys(errors).length > 0) return { ok: false, errors };
   return { ok: true, request: parsed.data };
+}
+
+/** A saved draft, back into the form's fields, so the host continues where they stopped. */
+export function hostEventToFormValues(
+  event: Pick<HostEvent, "name" | "venue" | "startsAt" | "maxGroupSize"> &
+    Partial<Pick<HostEvent, "lat" | "lng" | "minPerPerson" | "description" | "queueOpensAt">>,
+): CreateEventValues {
+  const starts = zonedParts(event.startsAt);
+  const queue = event.queueOpensAt ? zonedParts(event.queueOpensAt) : null;
+  return {
+    ...NEW_EVENT_VALUES,
+    name: event.name,
+    place: event.venue,
+    date: starts.date,
+    time: starts.time,
+    lat: event.lat === undefined ? "" : String(event.lat),
+    lng: event.lng === undefined ? "" : String(event.lng),
+    estimateWait: event.minPerPerson ? "on" : "",
+    minPerPerson: String(event.minPerPerson ?? EVENT_LIMITS.minPerPerson.default),
+    maxPartySize: String(event.maxGroupSize),
+    description: event.description ?? "",
+    queueNow: queue ? "" : "on",
+    queueDate: queue?.date ?? "",
+    queueTime: queue?.time ?? "",
+  };
 }

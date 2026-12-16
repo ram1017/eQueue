@@ -30,9 +30,10 @@ Cache only what many users request at once (event by code, stats). Never cache p
 
 ## Postgres tables
 - `users(id, name, phone UNIQUE, verified_at, role)`
-- `events(id, host_id FK, code UNIQUE, name, place, lat NULL, lng NULL, starts_at, status[draft|open|paused|closed], min_per_person NULL, max_party_size, details jsonb)`
+- `events(id, host_id FK, code UNIQUE, name, place, lat NULL, lng NULL, starts_at, queue_opens_at NULL, status[draft|scheduled|open|live|paused|closed], min_per_person NULL, max_party_size, details jsonb)`
   `place` is the text the host typed and is always kept. `lat`/`lng` are optional (both or neither): the map only helps. On save, if the pin matches a known place in our map provider, store that place's id too (later); otherwise store the point as given.
   `min_per_person` is optional (the host turns it on): without it, ETA starts unknown and comes from served samples (`stats:{eventId}`).
+  Lifecycle (rules in `packages/domain/src/event-lifecycle.ts`): draft -> scheduled ("Saved": queue not open) -> open ("Queued": people join) -> live (serving one by one) -> closed; paused = live on hold. Creating with "open queue now" goes straight to open. `queue_opens_at` is only a plan: nothing opens automatically, the host presses Open queue, then Start event. Joins are accepted while open or live. Only drafts can be edited (`PUT /events/:id`).
 - `bookings(id, event_id FK, user_id FK, party_size, seq bigint, status[waiting|called|served|no_show|left], joined_at, called_at, served_at)`
   UNIQUE (event_id, user_id); index (event_id, seq); index (user_id, status).
 Home tabs (Upcoming, Scheduled, Past, Create) are queries on these tables, not separate databases.

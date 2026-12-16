@@ -38,7 +38,7 @@ export function buildMockData(nowMs: number): MockData {
     name: "Evening Aarti",
     venue: "Main Hall",
     startsAt: iso(laterToday(90 * MINUTE)),
-    status: "open",
+    status: "live",
     inQueue: 142,
     estWaitMinutes: 35,
     maxGroupSize: 5,
@@ -108,6 +108,29 @@ export function buildMockData(nowMs: number): MockData {
     inQueue: 0,
     estWaitMinutes: 0,
     maxGroupSize: 4,
+  };
+  const healthCamp: EventSummary = {
+    id: id(9),
+    code: "H3ALTH",
+    name: "Community health camp",
+    venue: "Ward 12 Hall",
+    startsAt: laterToday(3 * HOUR) === endOfToday ? onDay(1, 10) : iso(laterToday(3 * HOUR)),
+    status: "open",
+    inQueue: 9,
+    estWaitMinutes: 45,
+    maxGroupSize: 2,
+  };
+  const bookSwap: EventSummary = {
+    id: id(10),
+    code: "BKSWP2",
+    name: "Sunday book swap",
+    venue: "Riverside Library",
+    startsAt: onDay(2, 11),
+    status: "scheduled",
+    inQueue: 0,
+    estWaitMinutes: 0,
+    maxGroupSize: 3,
+    queueOpensAt: onDay(2, 9),
   };
   const draft: EventSummary = {
     id: id(7),
@@ -179,7 +202,7 @@ export function buildMockData(nowMs: number): MockData {
   return {
     me: { id: id(900), name: "Alex Kumar", phoneVerified: true },
     events: [aarti, kitchen, darshan, festival, cafe, yoga, bookFair],
-    hostedEvents: [aarti, draft],
+    hostedEvents: [aarti, draft, healthCamp, bookSwap],
     bookings: [
       live(11, aarti, { partySize: 2, ahead: 37, etaMinutes: 45, aheadAtJoin: 42, arriveByMinutes: 12 }),
       live(12, kitchen, { partySize: 1, ahead: 4, etaMinutes: 12, aheadAtJoin: 9, arriveByMinutes: 10 }),

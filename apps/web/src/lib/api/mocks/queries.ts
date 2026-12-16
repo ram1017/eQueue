@@ -1,4 +1,5 @@
 import type { BookingSummary, BookingTab, DiscoverEvent, EventSearchQuery, EventSummary } from "@equeue/contracts";
+import { acceptsJoins } from "@equeue/domain";
 import type { MockData } from "./data";
 
 const ACTIVE: ReadonlySet<BookingSummary["status"]> = new Set(["waiting", "called"]);
@@ -26,9 +27,9 @@ export function selectBooking(data: MockData, bookingId: string): BookingSummary
  * name, venue or code. An empty query lists open events, shortest queue first.
  */
 export function selectEvents(data: MockData, { q }: EventSearchQuery): EventSummary[] {
-  const joinable = data.events.filter((e) => e.status === "open" || e.status === "scheduled" || e.status === "paused");
+  const joinable = data.events.filter((e) => acceptsJoins(e.status) || e.status === "scheduled" || e.status === "paused");
   const term = q?.trim().toLowerCase() ?? "";
-  if (!term) return joinable.filter((e) => e.status === "open").sort((a, b) => a.estWaitMinutes - b.estWaitMinutes);
+  if (!term) return joinable.filter((e) => acceptsJoins(e.status)).sort((a, b) => a.estWaitMinutes - b.estWaitMinutes);
   return joinable.filter(
     (e) =>
       e.name.toLowerCase().includes(term) ||
@@ -48,7 +49,7 @@ const TRENDING_QUEUE = 15;
 export function selectDiscover(data: MockData): DiscoverEvent[] {
   const joined = new Set(data.bookings.filter((b) => ACTIVE.has(b.status)).map((b) => b.event.id));
   return data.events
-    .filter((e) => (e.status === "open" || e.status === "scheduled") && !joined.has(e.id))
-    .map((e): DiscoverEvent => ({ ...e, reason: e.status === "open" && e.inQueue >= TRENDING_QUEUE ? "trending" : "nearby" }))
+    .filter((e) => (acceptsJoins(e.status) || e.status === "scheduled") && !joined.has(e.id))
+    .map((e): DiscoverEvent => ({ ...e, reason: acceptsJoins(e.status) && e.inQueue >= TRENDING_QUEUE ? "trending" : "nearby" }))
     .sort((a, b) => Number(b.reason === "trending") - Number(a.reason === "trending") || Date.parse(a.startsAt) - Date.parse(b.startsAt));
 }

@@ -115,3 +115,10 @@ export function zonedIso(date: string, time: string): IsoDateTime | null {
   const iso = `${date}T${time}:00${APP_UTC_OFFSET}`;
   return Number.isNaN(Date.parse(iso)) ? null : iso;
 }
+
+const formTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: APP_TIME_ZONE });
+
+/** The reverse of `zonedIso`: an instant as the form's date and time inputs, in the event's zone. */
+export function zonedParts(iso: IsoDateTime): { date: string; time: string } {
+  return { date: dateKey(iso), time: formTime.format(new Date(iso)) };
+}

@@ -1,7 +1,12 @@
+import { EVENT_STATUSES } from "@equeue/domain";
 import { z } from "zod";
 import { CountSchema, EventCodeSchema, IdSchema, IsoDateTimeSchema } from "./common.js";
 
-export const EventStatusSchema = z.enum(["draft", "scheduled", "open", "paused", "closed"]);
+/**
+ * draft -> scheduled (host UI: "Saved", queue not open) -> open ("Queued", people can join)
+ * -> live (serving) -> closed; paused = live on hold. Transitions live in `@equeue/domain`.
+ */
+export const EventStatusSchema = z.enum(EVENT_STATUSES);
 export type EventStatus = z.infer<typeof EventStatusSchema>;
 
 /** An event as shown in lists: search results, "open now" and the host's own events. */
@@ -17,6 +22,8 @@ export const EventSummarySchema = z.object({
   /** Estimated wait for someone joining now, in minutes. */
   estWaitMinutes: CountSchema,
   maxGroupSize: z.number().int().positive(),
+  /** Saved events: when the host plans to open the queue (they still open it by hand). Absent otherwise. */
+  queueOpensAt: IsoDateTimeSchema.optional(),
 });
 export type EventSummary = z.infer<typeof EventSummarySchema>;
 
@@ -50,12 +57,17 @@ export const EVENT_LIMITS = {
   maxPartySize: { min: 1, max: 10, default: 4 },
 } as const;
 
-/** `publish` opens bookings at the start time; `draft` keeps the event hidden. */
+/** `publish` makes the event real (queue open now, or saved for later); `draft` keeps it unfinished and hidden. */
 export const CreateEventIntentSchema = z.enum(["publish", "draft"]);
 export type CreateEventIntent = z.infer<typeof CreateEventIntentSchema>;
 
+/** Open the queue as soon as the event is created, or at a planned time (the host opens it by hand). */
+export const QueueOpensSchema = z.enum(["now", "scheduled"]);
+export type QueueOpens = z.infer<typeof QueueOpensSchema>;
+
 /**
  * `POST /events`. The start time must be in the future; the API checks that against its own clock.
+ * `startsAt` is when the event itself starts (serving); `queueOpensAt` is when people may start joining.
  * `place` is what the host typed and is always the place. The pin (`lat`/`lng`) only helps: optional,
  * but both or neither. When saving, the API may match the pin to a known place; otherwise it stores the point as given.
  */
@@ -71,13 +83,52 @@ export const CreateEventRequestSchema = z
   maxPartySize: z.number().int().min(EVENT_LIMITS.maxPartySize.min).max(EVENT_LIMITS.maxPartySize.max),
   description: z.string().trim().max(EVENT_LIMITS.descriptionMax).optional(),
   intent: CreateEventIntentSchema,
+  queueOpens: QueueOpensSchema,
+  /** Required when `queueOpens` is "scheduled": not after `startsAt`. */
+  queueOpensAt: IsoDateTimeSchema.optional(),
   })
   .refine((event) => (event.lat === undefined) === (event.lng === undefined), {
     message: "Send both lat and lng, or neither",
     path: ["lat"],
-  });
+  })
+  .refine((event) => event.queueOpens === "now" || event.queueOpensAt !== undefined, {
+    message: "Give the time the queue opens",
+    path: ["queueOpensAt"],
+  })
+  .refine(
+    (event) => event.queueOpensAt === undefined || Date.parse(event.queueOpensAt) <= Date.parse(event.startsAt),
+    { message: "The queue must open before the event starts", path: ["queueOpensAt"] },
+  );
 export type CreateEventRequest = z.infer<typeof CreateEventRequestSchema>;
+
+/** `PUT /events/:id`: finish or change a draft. Same rules as creating. */
+export const UpdateEventRequestSchema = CreateEventRequestSchema;
+export type UpdateEventRequest = z.infer<typeof UpdateEventRequestSchema>;
 
 /** `POST /events` answers with the new event, code included. */
 export const CreateEventResponseSchema = EventSummarySchema;
 export type CreateEventResponse = z.infer<typeof CreateEventResponseSchema>;
+
+/** One party in the host's view of the queue. `position` 1 is next up. */
+export const HostQueueEntrySchema = z.object({
+  bookingId: IdSchema,
+  position: z.number().int().positive(),
+  name: z.string().min(1),
+  partySize: z.number().int().positive(),
+  joinedAt: IsoDateTimeSchema,
+});
+export type HostQueueEntry = z.infer<typeof HostQueueEntrySchema>;
+
+/**
+ * `GET /me/events/:id`: everything the host sees for one event: the form's details and, once the queue is open, the queue.
+ * Host actions: `POST /events/:id/open-queue`, `POST /events/:id/start`, `POST /events/:id/next` (serve the first),
+ * `POST /events/:id/queue/:bookingId/remove`. Each answers with this shape.
+ */
+export const HostEventSchema = EventSummarySchema.extend({
+  lat: z.number().optional(),
+  lng: z.number().optional(),
+  description: z.string().optional(),
+  minPerPerson: z.number().int().positive().optional(),
+  queue: z.array(HostQueueEntrySchema),
+});
+export type HostEvent = z.infer<typeof HostEventSchema>;

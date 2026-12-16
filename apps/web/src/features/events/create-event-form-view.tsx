@@ -7,10 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Stepper } from "@/components/ui/stepper";
 import { Switch } from "@/components/ui/switch";
 import { createEventAction } from "./actions";
-import { EMPTY_CREATE_EVENT, type CreateEventFormState } from "./create-event-form";
+import { NEW_EVENT_VALUES, type CreateEventValues } from "./create-event-form";
 import { PlacePicker } from "./place-picker";
-
-const INITIAL: CreateEventFormState = { values: EMPTY_CREATE_EVENT, errors: {} };
 
 const field =
   "min-h-14 w-full rounded-2xl border bg-black/40 px-4 text-text outline-none transition [color-scheme:dark] placeholder:text-muted/50 focus:border-lime focus:ring-4 focus:ring-lime/15 motion-reduce:transition-none";
@@ -29,18 +27,33 @@ function FieldError({ id, message }: { id: string; message?: string }) {
 const toPosition = (lat: string, lng: string): LatLngTuple | null =>
   lat && lng && Number.isFinite(Number(lat)) && Number.isFinite(Number(lng)) ? [Number(lat), Number(lng)] : null;
 
-/** Create event: name, when, where (pin optional), group size, optional pace, details. Create, or save as draft. */
-export function CreateEventForm({ today }: { today: string }) {
-  const [state, action, pending] = useActionState(createEventAction, INITIAL);
+export type CreateEventFormProps = {
+  /** Earliest date to offer, yyyy-mm-dd in the event's zone. */
+  today: string;
+  /** Set when finishing a draft: the form starts from it and saves over it. */
+  draft?: { id: string; values: CreateEventValues };
+};
+
+/**
+ * Create event: name, when it starts, when the queue opens (now or a planned time), where (pin optional),
+ * group size, optional pace, details. Create, or save as draft.
+ */
+export function CreateEventForm({ today, draft }: CreateEventFormProps) {
+  const [state, action, pending] = useActionState(createEventAction, {
+    values: draft?.values ?? NEW_EVENT_VALUES,
+    errors: {},
+  });
   const { values, errors } = state;
   const [intent, setIntent] = useState<"publish" | "draft">("publish");
   const [estimateWait, setEstimateWait] = useState(values.estimateWait === "on");
+  const [queueNow, setQueueNow] = useState(values.queueNow === "on");
   const [minPerPerson, setMinPerPerson] = useState(Number(values.minPerPerson));
   const [maxPartySize, setMaxPartySize] = useState(Number(values.maxPartySize));
   const [description, setDescription] = useState(values.description);
 
   return (
     <form action={action} noValidate className="space-y-6">
+      {draft && <input type="hidden" name="eventId" value={draft.id} />}
       <div>
         <label htmlFor="name" className={label}>
           Event name
@@ -60,7 +73,7 @@ export function CreateEventForm({ today }: { today: string }) {
       </div>
 
       <fieldset>
-        <legend className={label}>When</legend>
+        <legend className={label}>Event starts</legend>
         <div className="grid grid-cols-2 gap-3">
           <label className="sr-only" htmlFor="date">
             Date
@@ -89,6 +102,46 @@ export function CreateEventForm({ today }: { today: string }) {
           />
         </div>
         <FieldError id="date-error" message={errors.date} />
+      </fieldset>
+
+      {/* Queue opening: now, or a planned time. Planned queues still wait for the host to press "Open queue". */}
+      <fieldset aria-labelledby="queueNow-label">
+        <div className="mb-2 flex min-h-8 items-center gap-3">
+          <Switch id="queueNow" name="queueNow" checked={queueNow} onChange={setQueueNow} labelledBy="queueNow-label" />
+          <span id="queueNow-label" className="text-sm font-medium text-muted">
+            {queueNow ? "Open the queue now" : "Open the queue at"}
+          </span>
+        </div>
+        <div className={`grid grid-cols-2 gap-3 ${queueNow ? "opacity-40" : ""}`}>
+          <label className="sr-only" htmlFor="queueDate">
+            Queue opening date
+          </label>
+          <input
+            id="queueDate"
+            name="queueDate"
+            type="date"
+            min={today}
+            disabled={queueNow}
+            defaultValue={values.queueDate}
+            aria-invalid={errors.queueOpensAt ? true : undefined}
+            aria-describedby={errors.queueOpensAt ? "queueOpensAt-error" : undefined}
+            className={`${field} ${border(errors.queueOpensAt)} disabled:cursor-not-allowed`}
+          />
+          <label className="sr-only" htmlFor="queueTime">
+            Queue opening time
+          </label>
+          <input
+            id="queueTime"
+            name="queueTime"
+            type="time"
+            disabled={queueNow}
+            defaultValue={values.queueTime}
+            aria-invalid={errors.queueOpensAt ? true : undefined}
+            aria-describedby={errors.queueOpensAt ? "queueOpensAt-error" : undefined}
+            className={`${field} ${border(errors.queueOpensAt)} disabled:cursor-not-allowed`}
+          />
+        </div>
+        <FieldError id="queueOpensAt-error" message={errors.queueOpensAt} />
       </fieldset>
 
       <PlacePicker
@@ -186,7 +239,7 @@ export function CreateEventForm({ today }: { today: string }) {
           loading={pending && intent === "draft"}
           disabled={pending}
         >
-          Save as draft
+          {draft ? "Save draft" : "Save as draft"}
         </Button>
         <Button
           type="submit"

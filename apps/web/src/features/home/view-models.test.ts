@@ -54,39 +54,55 @@ describe("bookingToTicket", () => {
 });
 
 describe("hostEventToTicket", () => {
-  it("shows the live queue size for an open event", () => {
-    const ticket = hostEventToTicket(data.hostedEvents[0], NOW);
+  const hosted = (name: string) => data.hostedEvents.find((e) => e.name === name)!;
+
+  it("live: queue size and a pulsing Live chip, opens the host page", () => {
+    const aarti = hosted("Evening Aarti");
+    const ticket = hostEventToTicket(aarti, NOW);
     expect(ticket).toMatchObject({
       title: "Evening Aarti",
       subtitle: "Code XD3T2J · Today",
       figure: "142",
       figureCaption: "waiting",
-      badge: { label: "Open", tone: "ok" },
+      badge: { label: "Live", tone: "lime", pulse: true },
     });
-    expect(ticket.href).toBe(`/host/${data.hostedEvents[0].id}`);
+    expect(ticket.href).toBe(`/host/${aarti.id}`);
   });
 
-  it("shows a dash for a draft", () => {
-    const ticket = hostEventToTicket(data.hostedEvents[1], NOW);
+  it("queued: people waiting, not served yet", () => {
+    const ticket = hostEventToTicket(hosted("Community health camp"), NOW);
+    expect(ticket).toMatchObject({ figure: "9", figureCaption: "waiting", badge: { label: "Queued", tone: "ok" } });
+  });
+
+  it("saved: the queue is not open yet", () => {
+    const ticket = hostEventToTicket(hosted("Sunday book swap"), NOW);
+    expect(ticket).toMatchObject({ figure: "–", figureCaption: "not open", badge: { label: "Saved", tone: "neutral" } });
+  });
+
+  it("draft: opens the form to finish it", () => {
+    const draft = hosted("Diwali mela entry");
+    const ticket = hostEventToTicket(draft, NOW);
     expect(ticket).toMatchObject({ figure: "–", figureCaption: "draft", badge: { label: "Draft" } });
+    expect(ticket.href).toBe(`/events/${draft.id}/edit`);
   });
 });
 
 describe("groupHostedEvents", () => {
-  const at = (status: "open" | "paused" | "scheduled" | "draft" | "closed", day: number) => ({
+  const at = (status: "live" | "open" | "paused" | "scheduled" | "draft" | "closed", day: number) => ({
     status,
     startsAt: new Date(Date.UTC(2026, 11, day)).toISOString(),
   });
 
-  it("puts running events first, then coming up, drafts, then finished newest first, skipping empty groups", () => {
+  it("Live, Queued, Saved, Drafts, then Finished newest first, skipping empty groups", () => {
     const groups = groupHostedEvents([
-      at("closed", 1), at("draft", 20), at("open", 14), at("closed", 5), at("paused", 13), at("scheduled", 18),
+      at("closed", 1), at("draft", 20), at("open", 14), at("closed", 5), at("paused", 13), at("scheduled", 18), at("live", 12),
     ]);
-    expect(groups.map((g) => g.label)).toEqual(["Live now", "Coming up", "Drafts", "Finished"]);
-    expect(groups[0].events.map((e) => e.status)).toEqual(["paused", "open"]);
-    expect(groups[1].events.map((e) => e.status)).toEqual(["scheduled"]);
-    expect(groups[2].events.map((e) => e.status)).toEqual(["draft"]);
-    expect(groups[3].events.map((e) => e.startsAt.slice(8, 10))).toEqual(["05", "01"]);
+    expect(groups.map((g) => g.label)).toEqual(["Live", "Queued", "Saved", "Drafts", "Finished"]);
+    expect(groups[0].events.map((e) => e.status)).toEqual(["live", "paused"]);
+    expect(groups[1].events.map((e) => e.status)).toEqual(["open"]);
+    expect(groups[2].events.map((e) => e.status)).toEqual(["scheduled"]);
+    expect(groups[3].events.map((e) => e.status)).toEqual(["draft"]);
+    expect(groups[4].events.map((e) => e.startsAt.slice(8, 10))).toEqual(["05", "01"]);
     expect(groupHostedEvents([at("draft", 2)]).map((g) => g.key)).toEqual(["drafts"]);
   });
 });
