@@ -17,6 +17,7 @@ export const BookingEventSchema = EventSummarySchema.pick({
   name: true,
   venue: true,
   startsAt: true,
+  status: true,
 });
 export type BookingEvent = z.infer<typeof BookingEventSchema>;
 
@@ -26,16 +27,17 @@ export const BookingSummarySchema = z.object({
   partySize: z.number().int().positive(),
   joinedAt: IsoDateTimeSchema,
   event: BookingEventSchema,
-  /** People ahead of this booking: the live Redis rank. `null` when the queue has not started or the booking is finished. */
+  /**
+   * People ahead of this booking: the Redis rank. Known from the moment of joining, which is only possible once the
+   * host opened the queue (event `open` or `live`). `null` once the booking is finished.
+   */
   ahead: CountSchema.nullable(),
+  /** Minutes until your turn. Only while the event is `live` and the pace is known; `null` before the host starts. */
   etaMinutes: CountSchema.nullable(),
-  /** People ahead when this booking was made. Lets the tracker draw progress. `null` when there was no live queue yet. */
+  /** People ahead when this booking was made. Lets the tracker draw progress. `null` once finished. */
   aheadAtJoin: CountSchema.nullable(),
-  /** While the queue has not started: people who booked before you. `null` once it is live or when unknown. */
-  bookedAhead: CountSchema.nullable(),
-  /** Latest sensible arrival time, from the estimate. */
+  /** Latest sensible arrival time, from the live estimate. `null` until there is one. */
   arriveBy: IsoDateTimeSchema.nullable(),
-  reminder: z.boolean(),
 });
 export type BookingSummary = z.infer<typeof BookingSummarySchema>;
 
@@ -45,3 +47,7 @@ export type MyBookingsQuery = z.infer<typeof MyBookingsQuerySchema>;
 
 export const MyBookingsResponseSchema = z.array(BookingSummarySchema);
 export type MyBookingsResponse = z.infer<typeof MyBookingsResponseSchema>;
+
+/** `POST /events/:id/bookings`: join an open or live queue. Answers with the new `BookingSummary`. */
+export const JoinQueueRequestSchema = z.object({ partySize: z.number().int().positive() });
+export type JoinQueueRequest = z.infer<typeof JoinQueueRequestSchema>;

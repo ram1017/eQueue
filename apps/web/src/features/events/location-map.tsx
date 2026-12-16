@@ -2,7 +2,7 @@
 
 import "leaflet/dist/leaflet.css";
 import { divIcon, type LatLngTuple } from "leaflet";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
 
 export type LocationMapProps = {
@@ -45,8 +45,21 @@ function FollowPin({ position }: Pick<LocationMapProps, "position">) {
  * Browser only (Leaflet needs `window`): load it with `next/dynamic` and `ssr: false`.
  */
 export default function LocationMap({ position, onPick }: LocationMapProps) {
+  // Next keeps a page you leave alive but hidden (React <Activity>): its effects are cleaned up, so react-leaflet
+  // destroys the Leaflet map, yet the component keeps its state and would reuse that dead map when you come back
+  // ("reading 'appendChild'"). A new key on every reveal gives MapContainer a fresh map each time.
+  const [instance, setInstance] = useState<number | null>(null);
+  useEffect(() => {
+    // Deliberate: the effect running *is* the "shown again" signal; there is no render-time way to know it.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setInstance((previous) => (previous ?? 0) + 1);
+    return () => setInstance(null);
+  }, []);
+  if (instance === null) return null;
+
   return (
     <MapContainer
+      key={instance}
       center={position ?? INDIA}
       zoom={position ? PIN_ZOOM : 4}
       scrollWheelZoom={false}

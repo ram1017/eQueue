@@ -132,3 +132,17 @@ export const HostEventSchema = EventSummarySchema.extend({
   queue: z.array(HostQueueEntrySchema),
 });
 export type HostEvent = z.infer<typeof HostEventSchema>;
+
+/**
+ * `GET /events/by-code/:code`: the public event page for the signed-in visitor. Drafts are never returned.
+ * Joining is possible only while `open` or `live`. While `scheduled`, the visitor can ask to be notified when the
+ * queue opens: `PUT /events/:id/notify` / `DELETE /events/:id/notify`; `GET /me/notify` lists those events.
+ */
+export const EventPageSchema = EventSummarySchema.extend({
+  description: z.string().optional(),
+  /** The visitor asked to hear when this queue opens. */
+  notify: z.boolean(),
+  /** The visitor's active booking in this queue, if they already joined. */
+  myBookingId: IdSchema.nullable(),
+});
+export type EventPage = z.infer<typeof EventPageSchema>;

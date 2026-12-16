@@ -8,7 +8,7 @@ import { dateKey, groupByDay } from "@/lib/format/time";
 
 export const metadata: Metadata = { title: "Home" };
 
-/** Upcoming: every queue you have joined and not finished, grouped by day. Live ones come first. */
+/** Upcoming: every queue you have joined and not finished, grouped by day: Live ones move, Queued ones wait for the host. */
 export default async function UpcomingPage() {
   const bookings = await getMyBookings("upcoming");
   const nowMs = await getRequestTime();
@@ -32,8 +32,8 @@ export default async function UpcomingPage() {
           bookingToTicket(booking, {
             tab: "upcoming",
             nowMs,
-            // The first booking is the one to watch, if its queue is already running.
-            highlighted: groupIndex === 0 && index === 0 && booking.ahead !== null,
+            // The first booking is the one to watch, if its event is already live.
+            highlighted: groupIndex === 0 && index === 0 && booking.event.status === "live",
           }),
         );
         return (

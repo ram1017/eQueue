@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { BottomNav } from "@/components/layout/bottom-nav";
+import { CreateFab } from "@/components/layout/create-fab";
 import { OfflineBanner } from "@/components/layout/offline-banner";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { TopNav } from "@/components/layout/top-nav";
@@ -22,9 +23,10 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
         {children}
       </main>
       <SiteFooter />
-      {/* reads the URL for the active item; on dynamic routes that must sit in Suspense */}
+      {/* both read the URL; on dynamic routes that must sit in Suspense */}
       <Suspense fallback={null}>
         <BottomNav />
+        <CreateFab />
       </Suspense>
     </div>
   );

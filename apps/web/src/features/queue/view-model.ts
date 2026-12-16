@@ -15,63 +15,63 @@ export function bookingToTracker(booking: BookingSummary, nowMs: number): Tracke
     return { phase: "finished", label, tone };
   }
 
-  // No live position yet: the queue has not started, so show when it will.
-  if (booking.ahead === null) {
+  if (booking.status === "called") return { phase: "called" };
+
+  const ahead = booking.ahead ?? 0;
+
+  // In the queue, but the host has not started the event: a place, and when it starts. No countdown yet.
+  if (event.status !== "live") {
     const minutes = Math.ceil((Date.parse(event.startsAt) - nowMs) / MINUTE_MS);
     return {
-      phase: "scheduled",
+      phase: "queued",
+      position: ahead + 1,
       startsOn: formatDayLabel(event.startsAt, nowMs),
       startClock: formatClock(event.startsAt),
       startsIn: formatStartsIn(minutes),
-      bookedAhead: booking.bookedAhead,
-      reminder: booking.reminder,
     };
   }
 
-  if (booking.status === "called") return { phase: "called" };
-
   return {
     phase: "live",
-    ahead: booking.ahead,
+    ahead,
     etaMinutes: booking.etaMinutes,
-    progress: progressPercent(booking.ahead, booking.aheadAtJoin),
+    progress: progressPercent(ahead, booking.aheadAtJoin),
     arriveBy: booking.arriveBy ? formatClock(booking.arriveBy) : null,
   };
 }
 
 /** Leaving only makes sense while there is a place to give up. */
 export function canLeaveQueue(state: TrackerState): boolean {
-  return state.phase === "live" || state.phase === "scheduled";
+  return state.phase === "live" || state.phase === "queued";
 }
 
 export type LeaveCopy = { title: string; body: string; confirm: string };
 
 /** Wording of the "Leave queue?" confirmation. Says what is lost, and what the person can do next. */
 export function leaveCopy(state: TrackerState): LeaveCopy {
-  const place = (count: number | null) => (count === null ? "your place" : `your place (${count} ahead)`);
-  if (state.phase === "scheduled") {
+  if (state.phase === "queued") {
     return {
       title: "Leave the queue?",
-      body: `Your booking will be cancelled and you will lose ${place(state.bookedAhead)}. You can book again while the event is open.`,
+      body: `You will lose your place (#${state.position} in line). You can rejoin while the queue is open, but at the back.`,
       confirm: "Leave queue",
     };
   }
   return {
     title: "Leave the queue?",
-    body: `You will lose ${place(state.phase === "live" ? state.ahead : null)}. You can rejoin, but at the back.`,
+    body: `You will lose ${state.phase === "live" ? `your place (${state.ahead} ahead)` : "your place"}. You can rejoin, but at the back.`,
     confirm: "Leave queue",
   };
 }
 
-/** The status chip above the title: "Live" only while the queue is running, otherwise the start time. */
+/** The status chip above the title: "Live" once the host started the event, "Queued" before. */
 export function trackerBadge(state: TrackerState): TicketBadge {
   switch (state.phase) {
     case "live":
       return { label: "Live", tone: "lime", pulse: true };
     case "called":
       return { label: "Your turn", tone: "lime", pulse: true };
-    case "scheduled":
-      return { label: `Starts ${state.startsOn}, ${state.startClock}`, tone: "neutral" };
+    case "queued":
+      return { label: "Queued", tone: "ok" };
     case "finished":
       return { label: state.label, tone: state.tone };
   }

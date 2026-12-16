@@ -34,3 +34,8 @@ export function initialEventStatus(choice: {
 export function acceptsJoins(status: EventLifecycleStatus): boolean {
   return status === "open" || status === "live";
 }
+
+/** Before the queue opens, visitors cannot join, but can ask to be told when it does. */
+export function acceptsNotify(status: EventLifecycleStatus): boolean {
+  return status === "scheduled";
+}

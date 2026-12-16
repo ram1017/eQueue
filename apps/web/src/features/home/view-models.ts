@@ -1,7 +1,7 @@
 import type { BookingSummary, BookingTab, DiscoverEvent, EventStatus, EventSummary } from "@equeue/contracts";
 import { acceptsJoins } from "@equeue/domain";
 import { BOOKING_OUTCOME } from "@/config/booking";
-import { formatClock, formatClockParts, formatDayLabel, formatMinutes, formatWhen } from "@/lib/format/time";
+import { formatClock, formatDayLabel, formatMinutes, formatWhen } from "@/lib/format/time";
 import type { TicketBadge, TicketData } from "@/types";
 
 /** Chip shown for each event status, on host tickets and event cards. */
@@ -49,19 +49,6 @@ export function bookingToTicket(booking: BookingSummary, { tab, nowMs, highlight
 
   const href = `/queue/${booking.id}`;
 
-  // Booked for later: the queue has not started, so there is no position yet. Show the start time.
-  if (booking.ahead === null) {
-    const { time, period } = formatClockParts(event.startsAt);
-    return {
-      ...base,
-      href,
-      subtitle: `${event.venue} · ${formatClock(event.startsAt)}`,
-      figure: time,
-      figureCaption: period,
-      badge: booking.reminder ? { label: "Reminder on", tone: "ok" } : { label: "Reminder off", tone: "neutral" },
-    };
-  }
-
   if (booking.status === "called") {
     return {
       ...base,
@@ -74,19 +61,29 @@ export function bookingToTicket(booking: BookingSummary, { tab, nowMs, highlight
     };
   }
 
-  const eta = booking.etaMinutes === null ? "" : ` · ~${formatMinutes(booking.etaMinutes)}`;
-  const whenLine = `${event.venue} · ${formatWhen(event.startsAt, nowMs)}`;
-  const badge: TicketBadge = highlighted
-    ? { label: "Live", tone: "lime", pulse: true }
-    : { label: "Waiting", tone: "neutral" };
+  const ahead = booking.ahead ?? 0;
 
+  // Queued: joined, but the host has not started the event. A place in line, no countdown and no wait yet.
+  if (event.status !== "live") {
+    return {
+      ...base,
+      href,
+      subtitle: `${event.venue} · starts ${formatDayLabel(event.startsAt, nowMs)}, ${formatClock(event.startsAt)}`,
+      figure: `#${ahead + 1}`,
+      figureCaption: "in line · not started",
+      badge: { label: "Queued", tone: "ok" },
+    };
+  }
+
+  // Live: the line is moving. People ahead and, when the pace is known, the wait.
+  const eta = booking.etaMinutes === null ? "" : ` · ~${formatMinutes(booking.etaMinutes)}`;
   return {
     ...base,
     href,
-    subtitle: whenLine,
-    figure: String(booking.ahead),
+    subtitle: `${event.venue} · ${formatWhen(event.startsAt, nowMs)}`,
+    figure: String(ahead),
     figureCaption: `ahead${eta}`,
-    badge,
+    badge: { label: "Live", tone: "lime", pulse: true },
   };
 }
 
@@ -166,7 +163,7 @@ export function discoverToCard(event: DiscoverEvent, nowMs: number): DiscoverCar
     subtitle: `${event.venue} · ${formatDayLabel(event.startsAt, nowMs)}`,
     detail: live
       ? `${event.inQueue} in queue · ~${formatMinutes(event.estWaitMinutes)}`
-      : `Opens ${formatClock(event.startsAt)}`,
+      : `Queue not open yet · starts ${formatClock(event.startsAt)}`,
     badge: live ? { ...DISCOVER_BADGE[event.reason], pulse: true } : DISCOVER_BADGE[event.reason],
   };
 }

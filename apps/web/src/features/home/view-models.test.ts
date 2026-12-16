@@ -12,7 +12,7 @@ const find = (tab: "upcoming" | "past", name: string) => {
 };
 
 describe("bookingToTicket", () => {
-  it("upcoming: position, wait and start time, with a Live chip when highlighted", () => {
+  it("live: people ahead and the wait, with a pulsing Live chip", () => {
     const ticket = bookingToTicket(find("upcoming", "Evening Aarti"), { tab: "upcoming", nowMs: NOW, highlighted: true });
     expect(ticket).toMatchObject({
       title: "Evening Aarti",
@@ -25,17 +25,19 @@ describe("bookingToTicket", () => {
     expect(ticket.href).toBe(`/queue/${find("upcoming", "Evening Aarti").id}`);
   });
 
-  it("upcoming: a plain Waiting chip when not highlighted", () => {
-    const ticket = bookingToTicket(find("upcoming", "Cloud kitchen pickup"), { tab: "upcoming", nowMs: NOW });
-    expect(ticket.badge).toEqual({ label: "Waiting", tone: "neutral" });
-    expect(ticket.figure).toBe("4");
+  it("live without a known pace: no made-up wait", () => {
+    const booking = { ...find("upcoming", "Evening Aarti"), etaMinutes: null };
+    expect(bookingToTicket(booking, { tab: "upcoming", nowMs: NOW }).figureCaption).toBe("ahead");
   });
 
-  it("upcoming for later: shows the start time and the reminder state", () => {
-    const withReminder = bookingToTicket(find("upcoming", "Temple darshan"), { tab: "upcoming", nowMs: NOW });
-    expect(withReminder).toMatchObject({ figure: "6:30", figureCaption: "am", badge: { label: "Reminder on", tone: "ok" } });
-    const without = bookingToTicket(find("upcoming", "Food festival entry"), { tab: "upcoming", nowMs: NOW });
-    expect(without.badge).toEqual({ label: "Reminder off", tone: "neutral" });
+  it("queued: your place in line, no wait yet, a Queued chip", () => {
+    const ticket = bookingToTicket(find("upcoming", "Temple darshan"), { tab: "upcoming", nowMs: NOW });
+    expect(ticket).toMatchObject({
+      figure: "#19",
+      figureCaption: "in line · not started",
+      badge: { label: "Queued", tone: "ok" },
+    });
+    expect(ticket.subtitle).toMatch(/^Gate 2 · starts Tomorrow, 6:30 am$/);
   });
 
   it("called: a pulsing 'Your turn' ticket that always stands out", () => {
@@ -108,7 +110,9 @@ describe("groupHostedEvents", () => {
 });
 
 describe("discoverToCard", () => {
-  const [cafe, yoga] = selectDiscover(data);
+  const named = (name: string) => selectDiscover(data).find((e) => e.name === name)!;
+  const cafe = named("Cafe table");
+  const yoga = named("Sunrise yoga");
 
   it("live event: queue size and wait, with a pulsing reason chip", () => {
     expect(discoverToCard(cafe, NOW)).toMatchObject({
@@ -119,10 +123,10 @@ describe("discoverToCard", () => {
     });
   });
 
-  it("not started yet: when it opens, no pulse", () => {
+  it("saved: the queue is not open yet, no pulse", () => {
     const card = discoverToCard(yoga, NOW);
     expect(card.subtitle).toBe("Riverside Park · Tomorrow");
-    expect(card.detail).toMatch(/^Opens 6:00 am$/);
+    expect(card.detail).toBe("Queue not open yet · starts 6:00 am");
     expect(card.badge).toEqual({ label: "Nearby", tone: "neutral" });
   });
 });

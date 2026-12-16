@@ -17,14 +17,13 @@ describe("bookingToTracker", () => {
     expect(state.phase === "live" && state.arriveBy).toMatch(/^\d{1,2}:\d{2} (am|pm)$/);
   });
 
-  it("scheduled: the start time instead of a position when the queue has not started", () => {
+  it("queued: a place in line and when the event starts, no countdown until the host starts", () => {
     expect(bookingToTracker(byName("Temple darshan"), NOW)).toEqual({
-      phase: "scheduled",
+      phase: "queued",
+      position: 19,
       startsOn: "Tomorrow",
       startClock: "6:30 am",
       startsIn: "in 15h 23m",
-      bookedAhead: 18,
-      reminder: true,
     });
   });
 
@@ -46,10 +45,9 @@ describe("trackerBadge", () => {
     expect(trackerBadge(bookingToTracker(byName("Evening Aarti"), NOW))).toEqual({ label: "Live", tone: "lime", pulse: true });
   });
 
-  it("shows the start time, not Live, for a queue that has not started", () => {
+  it("says Queued, not Live, while the event has not started", () => {
     const badge = trackerBadge(bookingToTracker(byName("Temple darshan"), NOW));
-    expect(badge).toEqual({ label: "Starts Tomorrow, 6:30 am", tone: "neutral" });
-    expect(badge.pulse).toBeUndefined();
+    expect(badge).toEqual({ label: "Queued", tone: "ok" });
   });
 });
 
@@ -68,13 +66,8 @@ describe("leaveCopy", () => {
     expect(copy.body).toBe("You will lose your place (37 ahead). You can rejoin, but at the back.");
   });
 
-  it("scheduled: says the booking is cancelled and how many booked ahead", () => {
+  it("queued: says which place is lost", () => {
     const copy = leaveCopy(bookingToTracker(byName("Temple darshan"), NOW));
-    expect(copy.body).toBe("Your booking will be cancelled and you will lose your place (18 ahead). You can book again while the event is open.");
-  });
-
-  it("does not invent a number when none is known", () => {
-    const state = { ...bookingToTracker(byName("Temple darshan"), NOW), bookedAhead: null } as ReturnType<typeof bookingToTracker>;
-    expect(leaveCopy(state).body).toContain("lose your place.");
+    expect(copy.body).toBe("You will lose your place (#19 in line). You can rejoin while the queue is open, but at the back.");
   });
 });

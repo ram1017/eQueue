@@ -29,7 +29,7 @@ describe("mock data", () => {
 describe("selectBookings", () => {
   it("upcoming: every active booking, soonest first", () => {
     const names = selectBookings(data, "upcoming").map((b) => b.event.name);
-    expect(names).toEqual(["Evening Aarti", "Cloud kitchen pickup", "Temple darshan", "Food festival entry"]);
+    expect(names).toEqual(["Evening Aarti", "Temple darshan"]);
   });
 
   it("past: finished bookings, most recent first", () => {
@@ -48,9 +48,9 @@ describe("selectBooking", () => {
 });
 
 describe("selectEvents", () => {
-  it("lists open events, shortest wait first, when there is no query", () => {
+  it("lists events you can join now (queue open or live), shortest wait first, when there is no query", () => {
     const names = selectEvents(data, {}).map((e) => e.name);
-    expect(names).toEqual(["Cloud kitchen pickup", "Cafe table", "Evening Aarti"]);
+    expect(names).toEqual(["Temple darshan", "Cloud kitchen pickup", "Cafe table", "Evening Aarti"]);
   });
 
   it("finds events by name, venue or code, ignoring case", () => {
@@ -74,9 +74,11 @@ describe("selectDiscover", () => {
     const rows = selectDiscover(data);
     expect(rows.map((e) => [e.name, e.reason])).toEqual([
       ["Cafe table", "trending"],
+      ["Cloud kitchen pickup", "trending"],
       ["Sunrise yoga", "nearby"],
       ["Comic book fair", "nearby"],
+      ["Food festival entry", "nearby"],
     ]);
-    expect(DiscoverListSchema.parse(rows)).toHaveLength(3);
+    expect(DiscoverListSchema.parse(rows)).toHaveLength(5);
   });
 });

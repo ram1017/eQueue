@@ -3,6 +3,8 @@ import {
   CreateEventRequestSchema,
   CreateEventResponseSchema,
   DiscoverListSchema,
+  EventPageSchema,
+  JoinQueueRequestSchema,
   HostEventSchema,
   UpdateEventRequestSchema,
   EventListSchema,
@@ -12,6 +14,8 @@ import {
   type BookingTab,
   type CreateEventRequest,
   type DiscoverEvent,
+  type EventPage,
+  type JoinQueueRequest,
   type HostEvent,
   type UpdateEventRequest,
   type EventSearchQuery,
@@ -31,6 +35,16 @@ import {
   updateMockDraft,
 } from "./mocks/store";
 import { selectBooking, selectBookings, selectDiscover, selectEvents } from "./mocks/queries";
+import {
+  JoinRefused,
+  eventPageByCode,
+  joinMockQueue,
+  leaveMockQueue,
+  mockNotifyEvents,
+  mockPublicEvents,
+  setMockNotify,
+  visitorBookings,
+} from "./mocks/visitor-store";
 
 /**
  * The only way screens get data. Every function is typed by `@equeue/contracts`.
@@ -56,32 +70,60 @@ export const getMe = cache(async (): Promise<Me> => {
   return MeSchema.parse(me);
 });
 
+/** The fixtures with the visitor's live bookings and every public event (hosted ones included). */
+function visitorView(now: number) {
+  return { ...buildMockData(now), bookings: visitorBookings(now), events: mockPublicEvents(now) };
+}
+
 /** `GET /me/bookings?tab=` */
 export async function getMyBookings(tab: BookingTab): Promise<BookingSummary[]> {
   const now = await getRequestTime();
-  return MyBookingsResponseSchema.parse(selectBookings(buildMockData(now), tab));
+  return MyBookingsResponseSchema.parse(selectBookings(visitorView(now), tab));
 }
 
 /** `GET /bookings/:id`. `null` when it does not exist (or is not yours). */
 export async function getBooking(bookingId: string): Promise<BookingSummary | null> {
   const now = await getRequestTime();
-  const booking = selectBooking(buildMockData(now), bookingId);
+  const booking = selectBooking(visitorView(now), bookingId);
   return booking && BookingSummarySchema.parse(booking);
 }
 
-/**
- * `POST /bookings/:id/leave`. A no-op while the data is mocked: nothing persists, so the booking
- * reappears on the next load. TODO(F6): call the real endpoint.
- */
+/** `POST /bookings/:id/leave`. Gives the place up; the booking moves to history as "Left". TODO(F6). */
 export async function leaveBooking(bookingId: string): Promise<void> {
-  void bookingId;
-  await getRequestTime();
+  if (!leaveMockQueue(await getRequestTime(), bookingId)) throw new Error("No active booking to leave");
+}
+
+/** `GET /events/by-code/:code`: the event page. `null` for unknown codes (and drafts). TODO(F3). */
+export async function getEventPage(code: string): Promise<EventPage | null> {
+  const page = eventPageByCode(await getRequestTime(), code);
+  return page && EventPageSchema.parse(page);
+}
+
+/** A join the rules refuse (queue not open, group too big, already in it, too many queues). The API answers 409/422. */
+export { JoinRefused };
+
+/** `POST /events/:id/bookings`: join an open or live queue. TODO(F3). */
+export async function joinQueue(eventId: string, request: JoinQueueRequest): Promise<BookingSummary> {
+  const now = await getRequestTime();
+  const { partySize } = JoinQueueRequestSchema.parse(request);
+  const me = await getMe();
+  return BookingSummarySchema.parse(joinMockQueue(now, eventId, partySize, me));
+}
+
+/** `PUT` / `DELETE /events/:id/notify`: tell me when this queue opens. Returns the new setting. TODO(F3). */
+export async function setEventNotify(eventId: string, on: boolean): Promise<boolean> {
+  return setMockNotify(await getRequestTime(), eventId, on);
+}
+
+/** `GET /me/notify`: events the visitor is waiting to open. TODO(F3). */
+export async function getNotifyEvents(): Promise<EventSummary[]> {
+  return EventListSchema.parse(mockNotifyEvents(await getRequestTime()));
 }
 
 /** `GET /events?q=` */
 export async function searchEvents(query: EventSearchQuery = {}): Promise<EventSummary[]> {
   const now = await getRequestTime();
-  return EventListSchema.parse(selectEvents(buildMockData(now), query));
+  return EventListSchema.parse(selectEvents(visitorView(now), query));
 }
 
 /** `GET /me/events` */
@@ -92,7 +134,7 @@ export async function getMyEvents(): Promise<EventSummary[]> {
 /** `GET /events/discover`: trending and nearby events to suggest. TODO(F0): the real endpoint. */
 export async function getDiscoverEvents(): Promise<DiscoverEvent[]> {
   const now = await getRequestTime();
-  return DiscoverListSchema.parse(selectDiscover(buildMockData(now)));
+  return DiscoverListSchema.parse(selectDiscover(visitorView(now)));
 }
 
 /** `GET /me/events/:id`: one event you host, with its queue. `null` when it does not exist (or is not yours). */

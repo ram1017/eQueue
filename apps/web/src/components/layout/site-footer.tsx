@@ -9,10 +9,13 @@ const LINKS = [
   { label: "Terms", href: "/terms" },
 ] as const;
 
-/** Minimal footer for signed-in pages: the moving queue, brand line, a few links, copyright. */
+/**
+ * Minimal footer for signed-in pages: the moving queue, brand line, a few links, copyright.
+ * Bottom padding keeps it clear of the bottom bar (phones) and the floating "+" (everywhere).
+ */
 export function SiteFooter() {
   return (
-    <footer className="mx-auto w-full max-w-6xl px-4 pb-32 sm:px-6 md:pb-10 lg:px-8 xl:max-w-7xl">
+    <footer className="mx-auto w-full max-w-6xl px-4 pb-44 sm:px-6 md:pb-28 lg:px-8 xl:max-w-7xl">
       <QueueStrip />
       <div className="mt-4 flex flex-col gap-5 border-t border-line pt-6 md:flex-row md:items-center md:justify-between">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">

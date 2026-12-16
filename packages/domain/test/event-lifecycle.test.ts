@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EVENT_STATUSES, acceptsJoins, initialEventStatus, nextEventStatus } from "../src/event-lifecycle.ts";
+import { EVENT_STATUSES, acceptsJoins, acceptsNotify, initialEventStatus, nextEventStatus } from "../src/event-lifecycle.ts";
 
 describe("initialEventStatus", () => {
   it("draft stays a draft; publishing opens the queue now or saves it for later", () => {
@@ -26,5 +26,11 @@ describe("nextEventStatus", () => {
 describe("acceptsJoins", () => {
   it("is true only while the queue is open or the event is live", () => {
     expect(EVENT_STATUSES.filter(acceptsJoins)).toEqual(["open", "live"]);
+  });
+});
+
+describe("acceptsNotify", () => {
+  it("is true only for a saved event whose queue is not open yet", () => {
+    expect(EVENT_STATUSES.filter(acceptsNotify)).toEqual(["scheduled"]);
   });
 });

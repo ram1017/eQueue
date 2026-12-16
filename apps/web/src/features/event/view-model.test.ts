@@ -1,0 +1,50 @@
+import type { EventPage } from "@equeue/contracts";
+import { describe, expect, it } from "vitest";
+import { eventPageView } from "./view-model";
+
+const NOW = Date.UTC(2026, 11, 14, 9, 37);
+const page = (over: Partial<EventPage>): EventPage => ({
+  id: "00000000-0000-4000-8000-000000000001",
+  code: "XD3T2J",
+  name: "Evening Aarti",
+  venue: "Main Hall",
+  startsAt: "2026-12-14T11:30:00.000Z",
+  status: "open",
+  inQueue: 12,
+  estWaitMinutes: 30,
+  maxGroupSize: 4,
+  notify: false,
+  myBookingId: null,
+  ...over,
+});
+
+describe("eventPageView", () => {
+  it("saved: not joinable, offers Notify me, mentions the planned opening", () => {
+    const view = eventPageView(page({ status: "scheduled", queueOpensAt: "2026-12-14T10:30:00.000Z" }), NOW);
+    expect(view.cta).toEqual({ kind: "notify", on: false });
+    expect(view.badge.label).toBe("Not open yet");
+    expect(view.status).toBe("The host plans to open the queue today, 4:00 pm.");
+  });
+
+  it("queued: join, and says the event has not started (no wait shown)", () => {
+    const view = eventPageView(page({ status: "open" }), NOW);
+    expect(view.cta).toEqual({ kind: "join", maxGroupSize: 4 });
+    expect(view.badge).toEqual({ label: "Queue open", tone: "ok" });
+    expect(view.stats.map((s) => s.label)).toEqual(["In queue", "Starts"]);
+  });
+
+  it("live: join, with the current wait", () => {
+    const view = eventPageView(page({ status: "live" }), NOW);
+    expect(view.cta.kind).toBe("join");
+    expect(view.stats).toContainEqual({ label: "Est. wait", value: "~30 min" });
+  });
+
+  it("already in the queue: go to the tracker instead of joining again", () => {
+    const id = "00000000-0000-4000-8000-000000000011";
+    expect(eventPageView(page({ status: "live", myBookingId: id }), NOW).cta).toEqual({ kind: "joined", bookingId: id });
+  });
+
+  it("finished: nothing to do", () => {
+    expect(eventPageView(page({ status: "closed" }), NOW).cta).toEqual({ kind: "closed" });
+  });
+});

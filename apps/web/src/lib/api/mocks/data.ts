@@ -13,6 +13,8 @@ export type MockData = {
   hostedEvents: EventSummary[];
   /** The signed-in user's bookings, active ones first by start time, then history. */
   bookings: BookingSummary[];
+  /** Saved events (queue not open yet) the user asked to be notified about. */
+  notify: string[];
 };
 
 /** Deterministic uuid so fixtures pass the contract's `z.uuid()`. */
@@ -49,7 +51,7 @@ export function buildMockData(nowMs: number): MockData {
     name: "Cloud kitchen pickup",
     venue: "Spice Box",
     startsAt: iso(laterToday(4 * HOUR)),
-    status: "open",
+    status: "live",
     inQueue: 24,
     estWaitMinutes: 12,
     maxGroupSize: 4,
@@ -60,8 +62,8 @@ export function buildMockData(nowMs: number): MockData {
     name: "Temple darshan",
     venue: "Gate 2",
     startsAt: onDay(1, 6, 30),
-    status: "scheduled",
-    inQueue: 0,
+    status: "open",
+    inQueue: 31,
     estWaitMinutes: 0,
     maxGroupSize: 5,
   };
@@ -82,7 +84,7 @@ export function buildMockData(nowMs: number): MockData {
     name: "Cafe table",
     venue: "Brew Lab",
     startsAt: iso(laterToday(30 * MINUTE)),
-    status: "open",
+    status: "live",
     inQueue: 18,
     estWaitMinutes: 20,
     maxGroupSize: 4,
@@ -144,37 +146,34 @@ export function buildMockData(nowMs: number): MockData {
     maxGroupSize: 5,
   };
 
-  const live = (
-    n: number,
-    event: EventSummary,
-    over: Pick<BookingSummary, "partySize" | "ahead" | "etaMinutes" | "aheadAtJoin"> & { arriveByMinutes: number },
-  ): BookingSummary => ({
-    id: id(n),
-    status: "waiting",
-    partySize: over.partySize,
-    joinedAt: iso(nowMs - 20 * MINUTE),
-    event: { id: event.id, code: event.code, name: event.name, venue: event.venue, startsAt: event.startsAt },
-    ahead: over.ahead,
-    etaMinutes: over.etaMinutes,
-    aheadAtJoin: over.aheadAtJoin,
-    bookedAhead: null,
-    arriveBy: iso(Date.parse(event.startsAt) + over.arriveByMinutes * MINUTE),
-    reminder: true,
+  const eventOf = (event: EventSummary): BookingSummary["event"] => ({
+    id: event.id,
+    code: event.code,
+    name: event.name,
+    venue: event.venue,
+    startsAt: event.startsAt,
+    status: event.status,
   });
 
-  const planned = (n: number, event: EventSummary, reminder: boolean, bookedAhead: number): BookingSummary => ({
-    id: id(n),
-    status: "waiting",
-    partySize: 2,
-    joinedAt: iso(nowMs - DAY),
-    event: { id: event.id, code: event.code, name: event.name, venue: event.venue, startsAt: event.startsAt },
-    ahead: null,
-    etaMinutes: null,
-    aheadAtJoin: null,
-    bookedAhead,
-    arriveBy: null,
-    reminder,
-  });
+  /** Joined while the queue was open. Live events have a wait and an arrival time; queued ones only a place. */
+  const active = (
+    n: number,
+    event: EventSummary,
+    over: Pick<BookingSummary, "partySize" | "ahead" | "aheadAtJoin"> & { etaMinutes?: number; arriveByMinutes?: number },
+  ): BookingSummary => {
+    const live = event.status === "live";
+    return {
+      id: id(n),
+      status: "waiting",
+      partySize: over.partySize,
+      joinedAt: iso(nowMs - 20 * MINUTE),
+      event: eventOf(event),
+      ahead: over.ahead,
+      etaMinutes: live ? (over.etaMinutes ?? null) : null,
+      aheadAtJoin: over.aheadAtJoin,
+      arriveBy: live && over.arriveByMinutes !== undefined ? iso(nowMs + over.arriveByMinutes * MINUTE) : null,
+    };
+  };
 
   const past = (
     n: number,
@@ -189,13 +188,11 @@ export function buildMockData(nowMs: number): MockData {
       status,
       partySize: 2,
       joinedAt: startsAt,
-      event: { id: id(n + 100), code: "PAST01", name, venue, startsAt },
+      event: { id: id(n + 100), code: "PAST01", name, venue, startsAt, status: "closed" },
       ahead: null,
       etaMinutes: null,
       aheadAtJoin: null,
-      bookedAhead: null,
       arriveBy: null,
-      reminder: false,
     };
   };
 
@@ -204,13 +201,12 @@ export function buildMockData(nowMs: number): MockData {
     events: [aarti, kitchen, darshan, festival, cafe, yoga, bookFair],
     hostedEvents: [aarti, draft, healthCamp, bookSwap],
     bookings: [
-      live(11, aarti, { partySize: 2, ahead: 37, etaMinutes: 45, aheadAtJoin: 42, arriveByMinutes: 12 }),
-      live(12, kitchen, { partySize: 1, ahead: 4, etaMinutes: 12, aheadAtJoin: 9, arriveByMinutes: 10 }),
-      planned(13, darshan, true, 18),
-      planned(14, festival, false, 3),
+      active(11, aarti, { partySize: 2, ahead: 37, etaMinutes: 45, aheadAtJoin: 42, arriveByMinutes: 33 }),
+      active(13, darshan, { partySize: 2, ahead: 18, aheadAtJoin: 18 }),
       past(21, "served", "Evening Aarti", "Main Hall", 16),
       past(22, "no_show", "Cafe table", "Brew Lab", 23),
       past(23, "served", "Temple darshan", "Gate 2", 41),
     ],
+    notify: [festival.id],
   };
 }

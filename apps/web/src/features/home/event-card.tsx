@@ -24,9 +24,10 @@ function describe(event: EventCardEvent, nowMs: number): { detail: string; chip:
         chip: { label: `~${formatMinutes(event.estWaitMinutes)}`, tone: "ok" },
       };
     case "scheduled":
+      // Saved by the host: visible, not joinable yet (the event page offers "Notify me").
       return {
-        detail: `${event.venue} · ${formatDayLabel(event.startsAt, nowMs)}`,
-        chip: { label: formatClock(event.startsAt), tone: "neutral" },
+        detail: `${event.venue} · starts ${formatDayLabel(event.startsAt, nowMs)}, ${formatClock(event.startsAt)}`,
+        chip: { label: "Not open yet", tone: "neutral" },
       };
     default:
       return { detail: event.venue, chip: EVENT_STATUS_BADGE[event.status] };

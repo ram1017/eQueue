@@ -8,6 +8,8 @@ import { buildMockData } from "./data";
  * not a restart. TODO(F2, F5): these become `POST /events`, `PUT /events/:id` and the host console endpoints.
  */
 let hosted: HostEvent[] | null = null;
+/** How a party left a hosted queue, so the visitor's booking can say so. */
+const outcomes = new Map<string, "served" | "no_show">();
 
 const MINUTE = 60_000;
 const NAMES = ["Rahul", "Meera", "Sam", "Dev", "Priya", "Arjun", "Fatima", "Kiran", "Neha", "Joseph", "Asha", "Vikram"];
@@ -40,6 +42,25 @@ function store(nowMs: number): HostEvent[] {
 /** Tests start from the fixtures again. */
 export function resetMockStore(): void {
   hosted = null;
+  outcomes.clear();
+}
+
+/** `served` or `no_show` once the host served or removed this booking; `undefined` otherwise. */
+export function mockQueueOutcome(bookingId: string): "served" | "no_show" | undefined {
+  return outcomes.get(bookingId);
+}
+
+/** A visitor joined: they go to the back of the line. */
+export function addToMockQueue(nowMs: number, eventId: string, entry: Omit<HostQueueEntry, "position">): HostEvent | null {
+  const event = mockHostedEvent(nowMs, eventId);
+  if (!event) return null;
+  return replace(nowMs, withQueue(event, [...event.queue, { ...entry, position: event.queue.length + 1 }]));
+}
+
+/** A visitor left on their own. */
+export function dropFromMockQueue(nowMs: number, eventId: string, bookingId: string): void {
+  const event = mockHostedEvent(nowMs, eventId);
+  if (event) replace(nowMs, withQueue(event, event.queue.filter((entry) => entry.bookingId !== bookingId)));
 }
 
 /** In-queue count and wait follow the queue, so every action keeps them honest. */
@@ -122,6 +143,7 @@ export function advanceMockEvent(nowMs: number, eventId: string, action: EventHo
 export function serveNextMock(nowMs: number, eventId: string): HostEvent | null {
   const event = mockHostedEvent(nowMs, eventId);
   if (!event || event.status !== "live" || event.queue.length === 0) return null;
+  outcomes.set(event.queue[0].bookingId, "served");
   return replace(nowMs, withQueue(event, event.queue.slice(1)));
 }
 
@@ -129,5 +151,6 @@ export function serveNextMock(nowMs: number, eventId: string): HostEvent | null 
 export function removeFromMockQueue(nowMs: number, eventId: string, bookingId: string): HostEvent | null {
   const event = mockHostedEvent(nowMs, eventId);
   if (!event || event.status !== "live" || !event.queue.some((entry) => entry.bookingId === bookingId)) return null;
+  outcomes.set(bookingId, "no_show");
   return replace(nowMs, withQueue(event, event.queue.filter((entry) => entry.bookingId !== bookingId)));
 }

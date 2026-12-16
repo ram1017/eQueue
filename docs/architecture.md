@@ -5,12 +5,29 @@ Web (Next.js) and Mobile (Expo) call the API. Only the API and worker touch Post
 API (NestJS) -> Redis (live queue, cache, pub/sub) and -> SQS (persist jobs). Worker consumes SQS and writes Postgres.
 
 ## Booking flow
-1. Authenticated user posts `POST /book/:code`.
+1. Authenticated user posts `POST /events/:id/bookings` with `{ partySize }` (contract `JoinQueueRequest`).
 2. Read event from cache `event:{code}` (miss: Postgres, then cache 5 min).
 3. In parallel: (a) Lua script joins Redis atomically, (b) send persist job to SQS.
-4. Lua script: reject if user already in `queue:{eventId}`; reject if user has 3 active bookings; reject if party size over max; `INCR seq:{eventId}`; `ZADD NX queue:{eventId} seq userId`; `HSET party:{eventId} userId size`; return rank.
+4. Lua script: reject unless the event is `open` or `live` (`stats:{eventId}` status); reject if user already in `queue:{eventId}`; reject if user has 3 active bookings; reject if party size over max; `INCR seq:{eventId}`; `ZADD NX queue:{eventId} seq userId`; `HSET party:{eventId} userId size`; return rank.
 5. Worker batch-inserts into `bookings` with `ON CONFLICT (event_id, user_id) DO NOTHING`.
 6. Position is never stored in Postgres: it is the Redis rank.
+
+## Event lifecycle: what host and visitor see
+Rules: `packages/domain/src/event-lifecycle.ts`. Nothing changes stage on its own; the host presses each step.
+
+| Status (host label) | Host does | Visitor sees and can do | Booking card / tracker |
+|---|---|---|---|
+| `draft` (Draft) | Finish the form (`PUT /events/:id`) | Nothing: drafts are never public | - |
+| `scheduled` (Saved) | Open queue (`POST /events/:id/open-queue`) | Event page by code or search, "Not open yet". Cannot join. Can tap Notify me (`PUT/DELETE /events/:id/notify`) | - |
+| `open` (Queued) | Start event (`POST /events/:id/start`); sees the queue read-only | Join (`POST /events/:id/bookings`) | Queued: place in line (#N) and event start time, no countdown, no ETA |
+| `live` (Live) | Serve next (`POST /events/:id/next`), remove a party (`POST /events/:id/queue/:bookingId/remove`) | Join | Live: people ahead counts down, ETA once the pace is known |
+| `closed` (Finished) | - | Event page says finished | History: Served / No-show / Left |
+
+- A booking exists only from the moment of joining an open or live queue, so `ahead` (the Redis rank) is always known while active; `etaMinutes` and `arriveBy` stay null until the event is `live` and a pace is known (`min_per_person`, or served samples).
+- Removed by the host = `no_show`; served = `served`; the visitor leaving = `left` (`POST /bookings/:id/leave`).
+- Notify me: table `event_notify(user_id FK, event_id FK, created_at)`, PK (user_id, event_id). Allowed only while `scheduled`. When the host opens the queue, the worker sends the notifications (channel TBD: push or SMS); the row stays until the visitor joins or the event closes, so Activity can show "Waiting to open" and then "you can join now". `GET /me/notify` lists them.
+- Visitor endpoints: `GET /events/by-code/:code` (contract `EventPage`: never a draft; includes the visitor's `notify` and `myBookingId`), `GET /me/bookings?tab=upcoming|past`, `GET /bookings/:id`.
+- Host endpoints: `POST /events`, `PUT /events/:id`, `GET /me/events`, `GET /me/events/:id` (contract `HostEvent`, with the queue), and the steps above. Each step answers with `HostEvent`; a step the status does not allow is 409.
 
 ## Live updates
 Host call-next: pop head, publish ONE message on `live:{eventId}`. Each API instance holds the SSE connections for its users, recomputes their rank (ZRANK) and ETA and pushes. No per-user pub/sub messages.

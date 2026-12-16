@@ -58,25 +58,19 @@ export function QueueHero({ title, venue, state }: QueueHeroProps) {
         </div>
       )}
 
-      {state.phase === "scheduled" && (
+      {state.phase === "queued" && (
         <>
-          <div className="mt-6 grid grid-cols-2 gap-x-6 gap-y-8">
-            <div className={state.bookedAhead === null ? "col-span-2" : "col-span-2 sm:col-span-1"}>
-              <Numeral
-                value={state.startClock.split(" ")[0]}
-                unit={state.startClock.split(" ")[1]}
-                caption={`Queue opens ${state.startsOn.toLowerCase()}, ${state.startsIn}`}
-              />
-            </div>
-            {state.bookedAhead !== null && (
-              <div className="col-span-2 sm:col-span-1">
-                <Numeral value={String(state.bookedAhead)} caption="people booked ahead of you" />
-              </div>
-            )}
+          <div className="mt-6 grid grid-cols-2 gap-6">
+            <Numeral value={`#${state.position}`} caption="your place in line" />
+            <Numeral
+              value={state.startClock.split(" ")[0]}
+              unit={state.startClock.split(" ")[1]}
+              caption={`Event starts ${state.startsOn.toLowerCase()}, ${state.startsIn}`}
+            />
           </div>
           <p className="mt-6 flex items-center gap-2 text-sm text-muted">
-            <Icon name="clock" className="size-4 text-lime" />
-            {state.reminder ? "We will remind you before it opens." : "Reminders are off for this booking."}
+            <Icon name="clock" className="size-4 shrink-0 text-lime" />
+            The event has not started yet. Your place is kept; the countdown begins when the host starts.
           </p>
         </>
       )}
