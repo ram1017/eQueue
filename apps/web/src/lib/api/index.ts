@@ -28,15 +28,7 @@ import { cache } from "react";
 import { displayName } from "@/lib/format/person";
 import { ApiRequestError } from "./errors";
 import { buildMockData } from "./mocks/data";
-import {
-  advanceMockEvent,
-  createMockEvent,
-  mockHostedEvent,
-  mockHostedEvents,
-  removeFromMockQueue,
-  serveNextMock,
-  updateMockDraft,
-} from "./mocks/store";
+import { advanceMockEvent, removeFromMockQueue, serveNextMock } from "./mocks/store";
 import { selectBooking, selectBookings, selectDiscover, selectEvents } from "./mocks/queries";
 import {
   JoinRefused,
@@ -48,13 +40,14 @@ import {
   setMockNotify,
   visitorBookings,
 } from "./mocks/visitor-store";
-import { serverGet } from "./server";
+import { serverGet, serverSend } from "./server";
 
 /**
  * The only way screens get data. Every function is typed by `@equeue/contracts`.
  *
  * Mock data until each slice's endpoint lands: each function then `fetch`es the real endpoint and parses the response
- * with the same schema, so no screen changes. Real so far: `getMe` (F1). Client components use `./browser`.
+ * with the same schema, so no screen changes. Real so far: `getMe` (F1); `getMyEvents`, `getHostedEvent`, `createEvent`,
+ * `updateDraft` (F2). Client components use `./browser`.
  */
 
 /**
@@ -137,9 +130,9 @@ export async function searchEvents(query: EventSearchQuery = {}): Promise<EventS
   return EventListSchema.parse(selectEvents(visitorView(now), query));
 }
 
-/** `GET /me/events` */
+/** `GET /me/events`: the events you host, drafts included, soonest first. */
 export async function getMyEvents(): Promise<EventSummary[]> {
-  return EventListSchema.parse(mockHostedEvents(await getRequestTime()));
+  return EventListSchema.parse(await serverGet("/me/events"));
 }
 
 /** `GET /events/discover`: trending and nearby events to suggest. TODO(F0): the real endpoint. */
@@ -150,14 +143,17 @@ export async function getDiscoverEvents(): Promise<DiscoverEvent[]> {
 
 /** `GET /me/events/:id`: one event you host, with its queue. `null` when it does not exist (or is not yours). */
 export async function getHostedEvent(eventId: string): Promise<HostEvent | null> {
-  const event = mockHostedEvent(await getRequestTime(), eventId);
-  return event && HostEventSchema.parse(event);
+  try {
+    return HostEventSchema.parse(await serverGet(`/me/events/${eventId}`));
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 404) return null;
+    throw error;
+  }
 }
 
-/** `POST /events`. Mocked: kept in memory until the dev server restarts. TODO(F2): call the real endpoint. */
+/** `POST /events`: answers with the new event and its code. Server actions only (it sends the session cookie). */
 export async function createEvent(request: CreateEventRequest): Promise<EventSummary> {
-  const now = await getRequestTime();
-  return CreateEventResponseSchema.parse(createMockEvent(now, CreateEventRequestSchema.parse(request)));
+  return CreateEventResponseSchema.parse(await serverSend("POST", "/events", CreateEventRequestSchema.parse(request)));
 }
 
 /** A host action the event's state does not allow (e.g. starting before the queue is open). The API answers 409. */
@@ -168,10 +164,9 @@ function hostResult(event: HostEvent | null, message: string): HostEvent {
   return HostEventSchema.parse(event);
 }
 
-/** `PUT /events/:id`: finish or change a draft. TODO(F2). */
+/** `PUT /events/:id`: finish or change a draft. The API answers 409 `NOT_A_DRAFT` for anything else. */
 export async function updateDraft(eventId: string, request: UpdateEventRequest): Promise<HostEvent> {
-  const now = await getRequestTime();
-  return hostResult(updateMockDraft(now, eventId, UpdateEventRequestSchema.parse(request)), "Only drafts can be edited");
+  return HostEventSchema.parse(await serverSend("PUT", `/events/${eventId}`, UpdateEventRequestSchema.parse(request)));
 }
 
 /** `POST /events/:id/open-queue`: a saved event starts taking people. TODO(F5). */

@@ -2,14 +2,16 @@ import { IdSchema } from "@equeue/contracts";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { ButtonLink } from "@/components/ui/button";
+import { QrCode } from "@/components/ui/qr-code";
 import { ShareActions } from "@/features/events/share-actions";
 import { getHostedEvent, getRequestTime } from "@/lib/api";
 import { formatClock, formatDayLabel } from "@/lib/format/time";
+import { requestOrigin } from "@/lib/request-origin";
 
 export const metadata: Metadata = { title: "Event created" };
 
 /**
- * After creating: the code to share, big, with copy and share. Queue open now: "Queue is open".
+ * After creating: the code to share, big, its QR (opens the event page), with copy and share. Queue open now: "Queue is open".
  * Saved for later: "Event saved", with the planned opening time. A draft has nothing to share yet.
  */
 export default async function EventCreatedPage({ params }: PageProps<"/events/[id]/done">) {
@@ -21,6 +23,7 @@ export default async function EventCreatedPage({ params }: PageProps<"/events/[i
   const nowMs = await getRequestTime();
   const queueOpen = event.status === "open" || event.status === "live";
   const planned = event.queueOpensAt;
+  const link = `${await requestOrigin()}/e/${event.code}`;
 
   return (
     <div className="mx-auto max-w-md space-y-8 pt-4 text-center">
@@ -44,9 +47,10 @@ export default async function EventCreatedPage({ params }: PageProps<"/events/[i
       <div className="rounded-3xl border border-line bg-white/[0.03] p-6">
         <p className="font-mono text-[0.7rem] tracking-[0.17em] text-muted uppercase">Event code</p>
         <p className="mt-3 pl-[0.35em] font-mono text-5xl font-medium tracking-[0.35em] text-lime-soft">{event.code}</p>
+        <QrCode value={link} label={`QR code for ${event.name}, opens ${link}`} className="mx-auto mt-5 size-44 sm:size-52" />
         <p className="mt-4 text-sm text-muted">
           {queueOpen
-            ? "Visitors enter this code on eQueue, or open your link, to join the queue."
+            ? "Visitors enter this code on eQueue, scan the QR or open your link to join the queue."
             : "Share it now: visitors can join once you open the queue."}
         </p>
       </div>

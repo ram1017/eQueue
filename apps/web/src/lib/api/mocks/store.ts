@@ -1,11 +1,11 @@
-import type { CreateEventRequest, HostEvent, HostQueueEntry, UpdateEventRequest } from "@equeue/contracts";
-import { generateEventCode, initialEventStatus, nextEventStatus, type EventHostAction } from "@equeue/domain";
+import type { HostEvent, HostQueueEntry } from "@equeue/contracts";
+import { nextEventStatus, type EventHostAction } from "@equeue/domain";
 import { buildMockData } from "./data";
 
 /**
  * The host's events while the API is mocked: seeded from the fixtures on first use, then changed by
- * create / edit / open queue / start / serve / remove. Lives in the dev server's memory: it survives page loads,
- * not a restart. TODO(F2, F5): these become `POST /events`, `PUT /events/:id` and the host console endpoints.
+ * open queue / start / serve / remove, and by visitors joining. Lives in the dev server's memory: it survives page
+ * loads, not a restart. Create and edit are real since F2; TODO(F3, F5): the queue and host console endpoints.
  */
 let hosted: HostEvent[] | null = null;
 /** How a party left a hosted queue, so the visitor's booking can say so. */
@@ -80,55 +80,12 @@ function replace(nowMs: number, next: HostEvent): HostEvent {
   return next;
 }
 
-/** The request's fields onto an event (create and edit share this). */
-function applyRequest(base: Pick<HostEvent, "id" | "code">, request: CreateEventRequest): HostEvent {
-  const status = initialEventStatus(request);
-  return {
-    ...base,
-    name: request.name,
-    venue: request.place,
-    startsAt: request.startsAt,
-    status,
-    inQueue: 0,
-    estWaitMinutes: 0,
-    maxGroupSize: request.maxPartySize,
-    queueOpensAt: request.queueOpens === "scheduled" ? request.queueOpensAt : undefined,
-    lat: request.lat,
-    lng: request.lng,
-    description: request.description,
-    minPerPerson: request.minPerPerson,
-    queue: [],
-  };
-}
-
 export function mockHostedEvents(nowMs: number): readonly HostEvent[] {
   return store(nowMs);
 }
 
 export function mockHostedEvent(nowMs: number, eventId: string): HostEvent | null {
   return store(nowMs).find((event) => event.id === eventId) ?? null;
-}
-
-/** `POST /events`: a fresh, unused code and the status the host chose. */
-export function createMockEvent(
-  nowMs: number,
-  request: CreateEventRequest,
-  { id = crypto.randomUUID(), random = Math.random }: { id?: string; random?: () => number } = {},
-): HostEvent {
-  const events = store(nowMs);
-  const taken = new Set(events.map((event) => event.code));
-  let code = generateEventCode(random);
-  while (taken.has(code)) code = generateEventCode(random);
-  const event = applyRequest({ id, code }, request);
-  events.unshift(event);
-  return event;
-}
-
-/** `PUT /events/:id`: only a draft can be edited. `null` when missing or not a draft. */
-export function updateMockDraft(nowMs: number, eventId: string, request: UpdateEventRequest): HostEvent | null {
-  const event = mockHostedEvent(nowMs, eventId);
-  if (!event || event.status !== "draft") return null;
-  return replace(nowMs, applyRequest(event, request));
 }
 
 /** "Open queue" / "Start event". `null` when that step does not apply now. */

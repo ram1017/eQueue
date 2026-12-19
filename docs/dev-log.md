@@ -6,6 +6,37 @@ Entry template: **Built** · **New ideas** · **Challenges and fixes** · **Deci
 
 ---
 
+## 2026-12-19 · F2: create events, My events, code + QR
+
+### Built
+- **Your decisions:** strict F2 (Open queue / Start stay mocked until F5); QR with the `qrcode` package, drawn on the server.
+- **API** (`apps/api/src/events`, new module):
+  - `POST /events`: draft, saved for later, or queue open now. A 6-character code from `generateEventCode`, fed by the operating system's secure randomness; if the code is taken, it draws again (up to 5 times).
+  - `PUT /events/:id`: edit or publish a draft. The "is it still a draft?" check is inside the UPDATE itself.
+  - `GET /me/events` (soonest first) and `GET /me/events/:id`.
+  - Errors: 400 `STARTS_IN_PAST`, 404 `EVENT_NOT_FOUND` (also for someone else's event), 409 `NOT_A_DRAFT`.
+  - No Redis yet: "people in queue" is 0 and the queue list is empty until F3.
+- **Contracts:** `EventErrorCodeSchema`. No database change (the `events` table was already there).
+- **Web:** `getMyEvents`, `getHostedEvent`, `createEvent`, `updateDraft` call the real API (`serverSend` forwards your session cookie from server actions). The "Event created" screen shows a scannable QR of the event link. The old mock create/edit code was removed.
+- **Tests:** API unit 28 (new: row → contract), API end-to-end 44 (12 new event tests, including the code-clash retry), web 152 (new: QR). Manually: created an event through the real form in a browser, then the hosted list, created page with QR, edit page, host page and profile against the real API.
+
+### New ideas, in plain words
+- **UNIQUE constraint as the referee:** instead of checking "is this code free?" and then inserting (two requests could both see "free"), we just insert. Postgres refuses a duplicate with error `23505`, and we try another code.
+- **Conditional UPDATE:** `UPDATE … WHERE id = … AND host_id = … AND status = 'draft'` changes nothing if the event was published a moment ago, so no request can edit a published event.
+- **404 instead of 403:** answering "not found" for other people's events means nobody can find out which event ids exist.
+- **Server actions (Next.js):** the create form posts to a function that runs on the web server; it calls the API with your cookie, so the API knows who is creating the event.
+
+### Challenges and fixes
+- **Tests could not share Redis:** the sign-in tests empty the test Redis while other test files run at the same time. The event tests now sign users in by creating a session directly (`test/support/test-users.ts`), without the code flow.
+- **The API and web were not running** when I checked by hand, so I used temporary copies on ports 4021 and 3021 and stopped them afterwards; test data was deleted.
+
+### Your next steps
+1. `pnpm dev`, open http://localhost:3000/activity?view=hosted → Create event. Publish one, see the code and QR; save a draft and edit it.
+2. Note: the visitor side (entering the code, joining) and Open queue / Start are still mocked; real events become joinable in F3.
+3. Review and commit.
+
+---
+
 ## 2026-12-19 · Profile page (`/me`) and log out
 
 ### Built

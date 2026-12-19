@@ -146,3 +146,10 @@ export const EventPageSchema = EventSummarySchema.extend({
   myBookingId: IdSchema.nullable(),
 });
 export type EventPage = z.infer<typeof EventPageSchema>;
+
+/**
+ * Stable error codes of the event routes: `STARTS_IN_PAST` (400, start time not in the future by the API clock),
+ * `EVENT_NOT_FOUND` (404, no such event or not yours), `NOT_A_DRAFT` (409, only drafts can be edited).
+ */
+export const EventErrorCodeSchema = z.enum(["STARTS_IN_PAST", "EVENT_NOT_FOUND", "NOT_A_DRAFT"]);
+export type EventErrorCode = z.infer<typeof EventErrorCodeSchema>;

@@ -3,6 +3,7 @@
 import { IdSchema } from "@equeue/contracts";
 import { redirect } from "next/navigation";
 import { createEvent, updateDraft } from "@/lib/api";
+import { ApiRequestError } from "@/lib/api/errors";
 import { parseCreateEventForm, readCreateEventValues, type CreateEventFormState } from "./create-event-form";
 
 /**
@@ -21,8 +22,13 @@ export async function createEventAction(_previous: CreateEventFormState, formDat
   try {
     const event = typeof eventId === "string" ? await updateDraft(eventId, result.request) : await createEvent(result.request);
     destination = event.status === "draft" ? "/activity?view=hosted" : `/events/${event.id}/done`;
-  } catch {
-    return { values, errors: {}, formError: "Could not save the event. Check your connection and try again." };
+  } catch (error) {
+    // The API's own message for a rule it enforces (start time passed, no longer a draft); a generic one otherwise.
+    const formError =
+      error instanceof ApiRequestError && error.status > 0 && error.status < 500
+        ? error.message
+        : "Could not save the event. Check your connection and try again.";
+    return { values, errors: {}, formError };
   }
   redirect(destination);
 }
