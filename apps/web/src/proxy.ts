@@ -14,6 +14,9 @@ const PUBLIC_PATHS = ["/login", "/verify"];
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   if (pathname.startsWith("/api/")) return forwardClientIp(request);
+  // Next's own files (CSS, JS, images) and files from public/ never need a session: redirecting them to /login
+  // leaves a signed-out visitor with an unstyled login page whose buttons do nothing.
+  if (isFile(pathname)) return NextResponse.next();
 
   const signedIn = SESSION_COOKIES.some((name) => request.cookies.has(name));
   const isPublic = PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
@@ -38,11 +41,14 @@ export function forwardClientIp(request: NextRequest) {
 }
 
 /** "203.0.113.9, 10.0.0.1" -> "10.0.0.1"; null when there is none. */
+/** `/_next/...` or anything ending in an extension (`/favicon.ico`, `/next.svg`). App routes have no dots. */
+export function isFile(pathname: string): boolean {
+  return pathname.startsWith("/_next/") || /\.\w+$/.test(pathname);
+}
+
 export function lastForwardedFor(value: string | null): string | null {
   return value?.split(",").at(-1)?.trim() || null;
 }
 
-export const config = {
-  // Every page and /api call; not Next's own files or anything with a file extension (images, icons).
-  matcher: [String.raw`/((?!_next/static|_next/image|.*\.[\w]+$).*)`],
-};
+// Only spares the proxy work on Next's files; `isFile` above is what actually lets them through.
+export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"] };

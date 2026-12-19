@@ -13,7 +13,7 @@ export class UsersController {
   constructor(@Inject(UsersService) private readonly users: UsersService) {}
 
   @Get()
-  @ApiOkResponse({ description: 'Me { id, name (null until set), phoneVerified }' })
+  @ApiOkResponse({ description: 'Me { id, name (null until set), verified }' })
   me(@CurrentUser() user: User): Me {
     return toMe(user);
   }

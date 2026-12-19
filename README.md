@@ -1,18 +1,18 @@
 # eQueue: virtual queues
 
-Hosts create an event and get a short code. Customers verify their phone, enter the code, book a place and watch their position and wait time update live. No physical line, and people arrive just in time. Built for temples, cafes, cloud kitchens and events.
+Hosts create an event and get a short code. Customers verify their phone or email, enter the code, book a place and watch their position and wait time update live. No physical line, and people arrive just in time. Built for temples, cafes, cloud kitchens and events.
 
 ## How it works
-1. **Host** signs in with phone OTP, creates an event (name, place, time, minutes per person, max group size) and gets a 6-character code and QR. Starting the event opens the queue.
-2. **Customer** signs in with phone OTP, enters or scans the code and books a slot with their group size.
+1. **Host** signs in with a one-time code (phone or email), creates an event (name, place, time, minutes per person, max group size) and gets a 6-character code and QR. Starting the event opens the queue.
+2. **Customer** signs in with a one-time code (phone or email), enters or scans the code and books a slot with their group size.
 3. The API adds the customer to the event's **Redis sorted set** and, in parallel, sends a persist job so the booking is saved to **Postgres**.
 4. The customer's tracker page shows people ahead, minutes to go and a live ring. It updates over SSE whenever the host calls the next person.
 5. Host console: call next, serve, skip, pause, close.
 
 ### Rules for fairness
-- Phone OTP is the identity: 6 digits, valid 5 minutes, 5 tries, resend after 30 seconds.
+- A verified phone or email is the identity (each its own account): 6-digit code, valid 5 minutes, 5 tries, resend after 30 seconds. Phones get an SMS, emails are sent with [Resend](https://resend.com).
 - One booking per person per event, at most 3 active bookings per person, group size capped per event (default 5).
-- Rate limits on OTP, code lookup and booking, by phone and by IP.
+- Rate limits on OTP, code lookup and booking, by phone or email and by IP.
 
 ### Estimated time
 `ahead = sum of group sizes before you`, `wait = ahead x avg minutes per person`. The average is a moving average (`avg = 0.3 x sample + 0.7 x avg`), seeded with the host's default, updated each time the host calls next. Samples are capped at 3x the current average.
@@ -70,10 +70,18 @@ API docs (OpenAPI) at http://localhost:4000/docs. `/health` only says the proces
 | `DATABASE_URL_DIRECT` | Direct Postgres URL, used only for migrations |
 | `REDIS_URL` | Redis connection |
 | `AUTH_SECRET` | keys the OTP hashes, 32+ characters (`openssl rand -base64 32`). Replaces `JWT_SECRET` |
+| `RESEND_API_KEY` | Resend API key (`re_…`) for email sign-in codes. Unset in dev: email codes print in the API terminal. Required in production |
+| `EMAIL_FROM` | sender of code emails, `Name <address>` (default `eQueue <onboarding@resend.dev>`, which only reaches your own Resend account's inbox). Production: an address on your verified domain |
 | `WEB_ORIGINS` | web origins allowed to sign in, comma-separated (default `http://localhost:3000`) |
 | `API_URL` | web app only: where the API runs (default `http://localhost:4000`) |
 | `PORT` | API port, default 4000 |
 | `NODE_ENV` | `development` (default), `test` or `production` |
+
+### Email codes with Resend
+1. Sign up at https://resend.com (free plan: 100 emails a day, 3,000 a month) and create an API key under **API Keys** (sending access is enough).
+2. Add `RESEND_API_KEY=re_…` to `.env` and restart the API. Sign in with **the email you used for Resend**: the default sender `onboarding@resend.dev` only delivers to that address.
+3. To email anyone: **Domains → Add domain**, add the DNS records Resend shows (SPF and DKIM; DMARC recommended), wait for "Verified", then set `EMAIL_FROM=eQueue <no-reply@yourdomain.com>`.
+4. Check deliveries and errors under **Emails** and **Logs** in the Resend dashboard. A refused email shows the person `SEND_FAILED`; the API log has Resend's reason.
 
 ## Roadmap
 Build plan: foundation and OTP login, then events and booking, then live queue and ETA, then hardening (10K-user load test, Redis-loss rebuild, alarms, deploy).

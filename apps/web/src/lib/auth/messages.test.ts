@@ -20,7 +20,7 @@ describe("authErrorMessage", () => {
   });
 
   it("uses the server's message for other codes", () => {
-    expect(authErrorMessage(apiError("SMS_FAILED"))).toBe("server says SMS_FAILED");
+    expect(authErrorMessage(apiError("SEND_FAILED"))).toBe("server says SEND_FAILED");
     expect(authErrorMessage(networkError())).toBe("Can't reach eQueue. Check your connection.");
   });
 

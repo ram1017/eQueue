@@ -26,14 +26,14 @@ async function send(method: "POST" | "PUT", path: string, body?: unknown): Promi
   return response.status === 204 ? null : response.json();
 }
 
-/** `POST /auth/otp/send` with the 10 digits. */
-export async function sendOtp(phone: string): Promise<SendOtpResponse> {
-  return SendOtpResponseSchema.parse(await send("POST", "/auth/otp/send", { phone }));
+/** `POST /auth/otp/send` with a phone (10 digits) or an email: the API texts or emails the code. */
+export async function sendOtp(contact: string): Promise<SendOtpResponse> {
+  return SendOtpResponseSchema.parse(await send("POST", "/auth/otp/send", { contact }));
 }
 
 /** `POST /auth/otp/verify`. On success the API has set the session cookie. */
-export async function verifyOtp(phone: string, code: string): Promise<Me> {
-  return MeSchema.parse(await send("POST", "/auth/otp/verify", { phone, code }));
+export async function verifyOtp(contact: string, code: string): Promise<Me> {
+  return MeSchema.parse(await send("POST", "/auth/otp/verify", { contact, code }));
 }
 
 /** `PUT /me` */

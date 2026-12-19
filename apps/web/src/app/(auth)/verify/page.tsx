@@ -3,12 +3,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { safeNextPath } from "@/lib/auth/next-path";
-import { cleanPhone, isValidPhone, maskPhone } from "@/lib/auth/phone";
+import { contactDisplay, contactParam, parseContact } from "@/lib/auth/contact";
 import { OtpForm } from "./otp-form";
 
 export const metadata: Metadata = { title: "Verify" };
 
-// The static shell prerenders; the part that reads ?phone= streams in (cache components).
+// The static shell prerenders; the part that reads ?contact= streams in (cache components).
 export default function VerifyPage({ searchParams }: PageProps<"/verify">) {
   return (
     <>
@@ -27,17 +27,20 @@ export default function VerifyPage({ searchParams }: PageProps<"/verify">) {
 }
 
 async function VerifyBody({ searchParams }: Pick<PageProps<"/verify">, "searchParams">) {
-  const { phone, next } = await searchParams;
-  const digits = cleanPhone(typeof phone === "string" ? phone : "");
+  const { contact: raw, next } = await searchParams;
+  const contact = parseContact(typeof raw === "string" ? raw : "");
   const nextPath = safeNextPath(typeof next === "string" ? next : null);
-  if (!isValidPhone(digits)) redirect("/login");
+  if (!contact) redirect("/login");
 
   return (
     <>
-      <p className="mt-1 text-muted">
-        We sent a 6-digit code to <span className="font-mono text-text">{maskPhone(digits)}</span>
+      <p className="mt-1 break-words text-muted">
+        We sent a 6-digit code to <span className="font-mono text-text">{contactDisplay(contact)}</span>
       </p>
-      <OtpForm phone={digits} next={nextPath} />
+      {contact.channel === "email" && (
+        <p className="mt-1 text-sm text-muted">Check your inbox. It can take a minute; look in spam too.</p>
+      )}
+      <OtpForm contact={contactParam(contact)} channel={contact.channel} next={nextPath} />
     </>
   );
 }

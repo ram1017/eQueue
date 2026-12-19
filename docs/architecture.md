@@ -41,12 +41,12 @@ Host call-next: pop head, publish ONE message on `live:{eventId}`. Each API inst
 | `stats:{eventId}` | HASH | avg_min, samples, head, status |
 | `event:{code}` | JSON | event cache, 5 min TTL |
 | `live:{eventId}` | PUB/SUB | one message per advance |
-| `otp:{phone}` | HASH | HMAC of the code (keyed with `AUTH_SECRET`), tries, sentAt; 5 min TTL. Phone in E.164 (`+919876543210`) |
-| `rl:{action}:{subject}` | counter | fixed-window rate limits, e.g. `rl:otp-send:phone:+91…`, `rl:otp-send:ip:203.0.113.7`, `rl:otp-verify:ip:…` (`RateLimitService`) |
+| `otp:{channel}:{address}` | HASH | HMAC of the code (keyed with `AUTH_SECRET`), tries, sentAt; 5 min TTL. `otp:phone:+919876543210` or `otp:email:asha@example.com` |
+| `rl:{action}:{subject}` | counter | fixed-window rate limits, e.g. `rl:otp-send:phone:+91…`, `rl:otp-send:email:a@b.com`, `rl:otp-send:ip:203.0.113.7`, `rl:otp-verify:ip:…` (`RateLimitService`) |
 Cache only what many users request at once (event by code, stats). Never cache positions or "my bookings".
 
 ## Postgres tables
-- `users(id, name NULL, phone UNIQUE, verified_at, role, created_at)`: `name` stays null until the person sets it after the first sign-in.
+- `users(id, name NULL, phone UNIQUE NULL, email UNIQUE NULL, verified_at, role, created_at)`: a row has a phone or an email (check `users_contact_present`); a phone account and an email account are separate users. Emails are stored lower-case (check `users_email_lower`). `name` stays null until the person sets it after the first sign-in.
 - `sessions(id = SHA-256 of the cookie token, user_id FK ON DELETE CASCADE, created_at, expires_at, last_active_at, mfa, metadata)`: browser sessions for `@nestjs/authentication` (30 days absolute, 14 days idle). Only the API writes it.
 - `events(id, host_id FK, code UNIQUE, name, place, lat NULL, lng NULL, starts_at, queue_opens_at NULL, status[draft|scheduled|open|live|paused|closed], min_per_person NULL, max_party_size, details jsonb)`
   `place` is the text the host typed and is always kept. `lat`/`lng` are optional (both or neither): the map only helps. On save, if the pin matches a known place in our map provider, store that place's id too (later); otherwise store the point as given.
@@ -57,7 +57,7 @@ Cache only what many users request at once (event by code, stats). Never cache p
 Home tabs (Upcoming, Scheduled, Past, Create) are queries on these tables, not separate databases.
 
 ## Sign-in (F1)
-`POST /auth/otp/send` → code in `otp:{phone}`, SMS through the `SmsProvider` interface (console in dev, vendor TBD). `POST /auth/otp/verify` → upsert the user, create a session, set the `sid` cookie (`__Host-sid` in production). Every route needs a session unless marked `@Public()`. The web app calls the API through its `/api/*` rewrite; `apps/web/src/proxy.ts` guards pages and forwards the client IP. Production needs a load balancer or platform that sets `X-Forwarded-For`.
+One field takes a phone or an email (`parseContact` in `packages/domain`: an @ means email). `POST /auth/otp/send {contact}` → code in `otp:{channel}:{address}`; a phone goes through `SmsProvider` (console in dev, vendor TBD), an email through `EmailSender` → Resend's HTTP API (`POST https://api.resend.com/emails` with `RESEND_API_KEY`, sender `EMAIL_FROM`; text in `apps/api/src/auth/otp-email.ts`; console in dev when the key is unset). `POST /auth/otp/verify` → upsert the user, create a session, set the `sid` cookie (`__Host-sid` in production). Every route needs a session unless marked `@Public()`. The web app calls the API through its `/api/*` rewrite; `apps/web/src/proxy.ts` guards pages and forwards the client IP. Production needs a load balancer or platform that sets `X-Forwarded-For`.
 
 ## Recovery
 Redis lost: rebuild `queue:{eventId}` from `bookings WHERE status IN (waiting, called) ORDER BY seq`. A scheduled reconcile job compares Redis counts with Postgres.

@@ -6,6 +6,80 @@ Entry template: **Built** · **New ideas** · **Challenges and fixes** · **Deci
 
 ---
 
+## 2026-12-19 · Profile page (`/me`) and log out
+
+### Built
+- **Web `/me`** (design reference "Profile"): initials avatar, your name with Edit (uses `PUT /me`), a Verified chip, three tiles (Bookings, Attended, No-shows), links to Joined queues and Your events, and a **Log out** button. Loading skeleton included. The avatar and the bottom nav already pointed here; the page was missing.
+- **Log out:** the button calls `POST /api/auth/logout` (built in F1). The API deletes the session row in Postgres and clears the `sid` cookie; the page then goes to `/login` with `replace`, so Back does not return to a signed-in screen.
+- **Stats rule:** `features/profile/stats.ts`: Attended = served, No-shows = marked absent by the host; leaving a queue yourself is not a no-show. The bookings are still mock data until F3.
+- **Tests:** 2 new web tests (stats). Web 145 passed. API end-to-end 32 passed now that migration `0002` is applied.
+
+### New ideas, in plain words
+- **Logging out with server sessions:** the cookie only holds a random id. Deleting the session row is what ends the session; even a copied cookie stops working at once.
+- **`router.refresh()` (Next.js):** after logging out or renaming, it re-asks the server for the page, so nothing stale from the signed-in view stays on screen.
+
+### Challenges and fixes
+- **Postgres had stopped** during your first `pnpm db:migrate` (a clean shutdown), so the migration could not connect. Nothing was half-applied; after `docker compose up -d` it applied fine.
+- **End-to-end tests hit the per-IP limit:** every test request comes from 127.0.0.1, and the new email tests pushed the suite past 20 codes an hour. The test file now resets the per-IP counters before each test; the per-contact limit keeps its own test.
+- **Resend is live in your `.env`:** my manual check with a made-up `@example.com` address got Resend's 422 ("use our testing email address"), shown to the person as `SEND_FAILED`. Correct behaviour; I checked the page with a phone number instead.
+
+- **Signed-out pages had no styles (bug since F1):** the route guard (`proxy.ts`) also redirected Next's own CSS and JavaScript files to `/login`, because its `matcher` pattern excluded nothing. With a cookie everything passed, so it only showed after you deleted `sid`. Fix: the proxy now lets `/_next/...` and any file with an extension through in code (5 new tests, written failing first), and the matcher is the plain one from the Next.js docs. Checked signed out at 1440 and 360 px.
+
+### Your next steps
+1. Open http://localhost:3000/me, try Edit and Log out.
+2. Review and commit (F1b email sign-in plus this page).
+
+---
+
+## 2026-12-19 · F1b: sign in with phone or email
+
+### Built
+- **Your decisions:** one field, "Mobile number or email" (an @ means email); a phone and an email are separate accounts; emails go through **Resend** (first built with a Cloudflare worker, switched before anything shipped).
+- **Shared rules** (`packages/domain/src/contact.ts`): `parseContact` turns what was typed into `{ channel: "phone", address: "+91…" }` or `{ channel: "email", address: "lower-case" }`, or `null`. `redactContact` for logs. The send limit is now per contact (`OTP_SEND_LIMITS.perContact`).
+- **Contracts:** send and verify take `{ contact }` instead of `{ phone }`; the send answer says which `channel` was used; `SMS_FAILED` became `SEND_FAILED`; `Me.phoneVerified` became `Me.verified`.
+- **Database:** migration `0002_users_email.sql`: `users.phone` may be empty, new `users.email` (UNIQUE), and two checks: every user has a phone or an email, and emails are stored lower-case.
+- **API:**
+  - `OtpService` keys codes by contact: `otp:phone:+91…` or `otp:email:a@b.com`. The code's hash also includes the channel, so a phone code never works for an email.
+  - New `EmailSender`: `ResendEmailSender` calls `POST https://api.resend.com/emails` with `Authorization: Bearer <RESEND_API_KEY>` (plain `fetch`, no new library, 8 s timeout); `ConsoleEmailSender` prints the code in development when `RESEND_API_KEY` is not set.
+  - The email's wording (subject, text, HTML) is in `apps/api/src/auth/otp-email.ts`.
+  - New settings `RESEND_API_KEY` and `EMAIL_FROM` (default `eQueue <onboarding@resend.dev>`), checked at startup. Production refuses to start without a key, or with the `resend.dev` test sender.
+- **Web:** the login screen has one field and shows `+91` only once the text looks like a phone; the button reads "Email me a code" for emails. The verify screen shows the full email (to spot typos), says to check spam, and offers "Change email".
+- **Tests:** domain 56 (new `contact.test.ts`), API unit 24 (Resend sender, email text, env), web 143 (new `contact.test.ts`). API end-to-end: 6 new auth tests (email send, email sign-in in any letter case, separate accounts, phone code refused for an email, `SEND_FAILED` then retry).
+
+### New ideas, in plain words
+- **Abstract class as a "slot":** `EmailSender` says *what* (send this code to this address), not *how*. `AuthModule` decides which version fills the slot, the same way `SmsProvider` works. Tests put a fake in the slot.
+- **Factory provider (NestJS):** `useFactory` lets the module choose the class at startup from the settings: Resend when `RESEND_API_KEY` is set, console otherwise.
+- **CHECK constraint (Postgres):** a rule the database itself enforces on every row. Even a bug in the API cannot store a user with neither phone nor email, or an email in capitals.
+- **NULL and UNIQUE (Postgres):** a UNIQUE column can hold many empty (NULL) values, so lots of phone-only users can all have no email.
+- **API key (Bearer token):** a secret string Resend gave you; every request carries it in the `Authorization` header so Resend knows it is your account. It lives only in `.env`.
+- **Verified domain:** Resend sends "from" your domain only after you add DNS records (SPF, DKIM) proving you own it. Until then it only lets you email yourself from `onboarding@resend.dev`.
+
+### Challenges and fixes
+- **`users.phone` was the identity.** Email accounts need it to be optional. Fixed with a new migration (`0002`), never by editing `0000`, plus the "phone or email" check, so the database still guarantees every user can sign in.
+- **Same person typing their email in capitals** would have created a second account. `parseContact` lower-cases, and a database check refuses anything that is not lower-case.
+- **Switched from Cloudflare to Resend** (your call): Cloudflare's Email Sending is in beta and needs Workers Paid to reach any address, plus a worker to deploy and a shared secret. Resend is one HTTP call with a free plan (100 emails a day, 3,000 a month). The worker folder was deleted; contracts, database, web and the phone flow did not change.
+- **Testing sender limit:** without a verified domain, Resend's `onboarding@resend.dev` only delivers to your own Resend account's email. Production refuses that sender, so it cannot ship by accident.
+- **Docker was not running** when the end-to-end tests started (every test failed to connect). I started Postgres and Redis again with `docker compose up -d`; your data was still there.
+- **Blocker: migration `0002` is not applied** (only you run migrations). Until it is, every API call that reads `users` fails with `column "email" does not exist`, including the phone login. 16 end-to-end tests fail for that one reason; everything else passes.
+
+### Decisions to review
+- `Me` exposes `verified`, not the phone or email (same privacy rule as before).
+- Email codes use the same numbers as SMS codes (5 minutes, 5 tries, 30 s resend, 5 sends per hour per address).
+- The email text and design are in `apps/api/src/auth/otp-email.ts`: change the wording there.
+
+### Your next steps
+1. Read `packages/db/drizzle/0002_users_email.sql` (5 lines), then run `pnpm db:migrate`. Tell me and I will run the end-to-end tests again.
+2. Add to `.env.example` (placeholders):
+   ```
+   RESEND_API_KEY=
+   EMAIL_FROM=eQueue <onboarding@resend.dev>
+   ```
+3. Create a key at https://resend.com (API Keys), put `RESEND_API_KEY=re_…` in `.env`, restart the API and sign in with **your Resend account's email**. Without a key, email codes print in the API terminal.
+4. Before real users: verify your domain in Resend (Domains) and set `EMAIL_FROM=eQueue <no-reply@yourdomain.com>`. Steps are in README "Email codes with Resend".
+5. Review and commit.
+
+---
+
 ## 2026-12-19 · F1: phone OTP sign-in
 
 ### Built

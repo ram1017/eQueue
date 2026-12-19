@@ -4,6 +4,7 @@
 - Database through @equeue/db only. Redis through one injectable RedisService. No raw client use in controllers.
 - The booking join is ONE Lua script (atomic): see skill queue-engine. Persist to Postgres goes through the SQS job, not inline.
 - SSE streams: one Redis subscriber per API instance, fan out to connections in memory. Clean up on disconnect.
-- Throttle OTP, code lookup and booking. Auth via JWT in an httpOnly cookie plus guards; roles: customer, host.
+- Throttle OTP, code lookup and booking. Auth via a server session in an httpOnly cookie (`@nestjs/authentication`, sessions in Postgres) and its global guard; `@Public()` opens a route. Roles: customer, host.
+- Sign-in codes go to a phone (`SmsProvider`, console in dev) or an email (`EmailSender`: Resend with `RESEND_API_KEY`, console in dev). Never call Resend or an SMS vendor outside these classes.
 - Tests: Jest, one spec per service, e2e per module for happy path and the main failure. Use skill write-tests.
 - Port 4000. Config via @nestjs/config, never process.env in services.

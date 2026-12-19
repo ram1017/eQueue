@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { lastForwardedFor } from "./proxy";
+import { NextRequest } from "next/server";
+import { lastForwardedFor, proxy } from "./proxy";
 
 describe("lastForwardedFor", () => {
   it.each([
@@ -10,5 +11,27 @@ describe("lastForwardedFor", () => {
     [null, null],
   ])("%s -> %s", (value, expected) => {
     expect(lastForwardedFor(value)).toBe(expected);
+  });
+});
+
+describe("proxy without a session", () => {
+  const visit = (path: string) => proxy(new NextRequest(new URL(path, "http://localhost:3000")));
+
+  it.each([
+    "/_next/static/chunks/%5Broot-of-the-server%5D__0jjq_4dk4sste._.css",
+    "/_next/static/chunks/main.js",
+    "/_next/image?url=%2Fnext.svg&w=64&q=75",
+    "/favicon.ico",
+    "/next.svg",
+  ])("lets the file %s load (no redirect to /login)", (path) => {
+    expect(visit(path).headers.get("location")).toBeNull();
+  });
+
+  it("sends a page to /login, keeping where the person was going", () => {
+    expect(visit("/queue/abc").headers.get("location")).toBe("http://localhost:3000/login?next=%2Fqueue%2Fabc");
+  });
+
+  it("lets the login screen through", () => {
+    expect(visit("/login").headers.get("location")).toBeNull();
   });
 });

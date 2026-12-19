@@ -5,7 +5,7 @@ import type { Env } from '../config/env.js';
 
 /**
  * Sends the sign-in code. The vendor is not chosen yet (README open items), so code depends on this abstract class
- * and the module picks the implementation. A real provider throws on failure; the caller answers SMS_FAILED.
+ * and the module picks the implementation. A real provider throws on failure; the caller answers SEND_FAILED.
  */
 export abstract class SmsProvider {
   abstract sendOtp(phoneE164: string, code: string): Promise<void>;

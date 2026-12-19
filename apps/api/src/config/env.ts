@@ -22,7 +22,25 @@ export const EnvSchema = z.object({
     .default('http://localhost:3000')
     .transform((value) => value.split(',').map((origin) => origin.trim()).filter(Boolean))
     .pipe(z.array(z.url()).min(1)),
-});
+  /**
+   * Resend API key (https://resend.com/api-keys) for emailing sign-in codes. Unset in development: email codes are
+   * printed in the API terminal instead. Required in production.
+   */
+  RESEND_API_KEY: z.string().startsWith('re_', 'RESEND_API_KEY starts with re_').optional(),
+  /**
+   * Sender of the code emails, "Name <address>". Resend's test sender works without a domain but only delivers to
+   * your own Resend account's email; real users need an address on a domain verified in Resend.
+   */
+  EMAIL_FROM: z.string().min(3).default('eQueue <onboarding@resend.dev>'),
+})
+  .refine((env) => env.NODE_ENV !== 'production' || env.RESEND_API_KEY, {
+    path: ['RESEND_API_KEY'],
+    message: 'RESEND_API_KEY is required in production (email sign-in codes)',
+  })
+  .refine((env) => env.NODE_ENV !== 'production' || !/@resend\.dev>?$/i.test(env.EMAIL_FROM.trim()), {
+    path: ['EMAIL_FROM'],
+    message: "EMAIL_FROM must use your own verified domain in production (resend.dev only reaches your own inbox)",
+  });
 export type Env = z.infer<typeof EnvSchema>;
 
 /** Passed to `ConfigModule.forRoot({ validate })`. Unknown variables are dropped. */

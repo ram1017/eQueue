@@ -197,7 +197,7 @@ export function buildMockData(nowMs: number): MockData {
   };
 
   return {
-    me: { id: id(900), name: "Alex Kumar", phoneVerified: true },
+    me: { id: id(900), name: "Alex Kumar", verified: true },
     events: [aarti, kitchen, darshan, festival, cafe, yoga, bookFair],
     hostedEvents: [aarti, draft, healthCamp, bookSwap],
     bookings: [

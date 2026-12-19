@@ -9,6 +9,8 @@ export type IconName =
   | "plus"
   | "check"
   | "chevron-left"
+  | "chevron-right"
+  | "logout"
   | "ticket"
   | "alert"
   | "wifi-off";

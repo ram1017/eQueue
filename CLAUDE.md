@@ -1,5 +1,5 @@
 # eQueue: virtual queue app
-Hosts create events with a code; OTP-verified customers book a place and watch live position and ETA. Details: README.md. Architecture and data: docs/architecture.md (read it only when touching queue, booking or DB code).
+Hosts create events with a code; customers verified by a one-time code (SMS to a phone, or email through Resend) book a place and watch live position and ETA. Details: README.md. Architecture and data: docs/architecture.md (read it only when touching queue, booking or DB code).
 
 ## Layout
 pnpm + Turborepo monorepo. apps/web (Next.js, Tailwind v4), apps/api (NestJS), apps/worker (NestJS standalone, Lambda in prod), apps/mobile (Expo, later). packages/db (Drizzle), contracts (zod), domain (pure rules), tokens (theme).

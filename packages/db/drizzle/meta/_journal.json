@@ -15,6 +15,13 @@
       "when": 1797675947556,
       "tag": "0001_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797678231286,
+      "tag": "0002_users_email",
+      "breakpoints": true
     }
   ]
 }

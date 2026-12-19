@@ -1,6 +1,6 @@
 "use client";
 
-import { OTP_LENGTH, OTP_RESEND_SECONDS } from "@equeue/domain";
+import { type ContactChannel, OTP_LENGTH, OTP_RESEND_SECONDS } from "@equeue/domain";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -11,7 +11,8 @@ import { authErrorMessage } from "@/lib/auth/messages";
 import { withNext } from "@/lib/auth/next-path";
 import { useCountdown } from "@/lib/hooks/use-countdown";
 
-export function OtpForm({ phone, next }: { phone: string; next: string }) {
+/** `contact` is what `/verify?contact=` carried: the 10 digits or the email, sent back to the API as is. */
+export function OtpForm({ contact, channel, next }: { contact: string; channel: ContactChannel; next: string }) {
   const router = useRouter();
   const [code, setCode] = useState("");
   const [verifying, setVerifying] = useState(false);
@@ -26,7 +27,7 @@ export function OtpForm({ phone, next }: { phone: string; next: string }) {
     setVerifying(true);
     setFailure(null);
     try {
-      const me = await verifyOtp(phone, code);
+      const me = await verifyOtp(contact, code);
       // First sign-in: ask for a name before anything else. `replace`, so Back does not return to the code screen.
       router.replace(me.name ? next : withNext("/welcome", next));
       router.refresh();
@@ -42,7 +43,7 @@ export function OtpForm({ phone, next }: { phone: string; next: string }) {
     setFailure(null);
     setCode("");
     try {
-      await sendOtp(phone);
+      await sendOtp(contact);
       restart();
     } catch (error) {
       setFailure(authErrorMessage(error));
@@ -87,7 +88,7 @@ export function OtpForm({ phone, next }: { phone: string; next: string }) {
         )}
         <span aria-hidden>·</span>
         <Link href={withNext("/login", next)} className="min-h-11 content-center hover:text-text">
-          Change number
+          {channel === "email" ? "Change email" : "Change number"}
         </Link>
       </p>
 

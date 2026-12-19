@@ -5,27 +5,29 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { sendOtp } from "@/lib/api/browser";
 import { ApiRequestError } from "@/lib/api/errors";
+import { contactHint, contactParam, parseContact } from "@/lib/auth/contact";
 import { authErrorMessage } from "@/lib/auth/messages";
 import { currentNextPath, withNext } from "@/lib/auth/next-path";
-import { cleanPhone, formatPhone, isValidPhone } from "@/lib/auth/phone";
 
-export function PhoneForm() {
+/** One field: a mobile number gets an SMS, an email address gets an email (an @ decides). */
+export function ContactForm() {
   const router = useRouter();
-  const [digits, setDigits] = useState("");
+  const [input, setInput] = useState("");
   const [touched, setTouched] = useState(false);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const valid = isValidPhone(digits);
-  const showError = touched && digits.length > 0 && !valid;
+  const contact = parseContact(input);
+  const showError = touched && input.trim().length > 0 && !contact;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setTouched(true);
-    if (!valid) return;
+    if (!contact) return;
+    const param = contactParam(contact);
     setSending(true);
     setFailure(null);
     try {
-      await sendOtp(digits);
+      await sendOtp(param);
     } catch (error) {
       // A code sent less than 30 s ago is still valid: carry on to the code screen.
       if (!(error instanceof ApiRequestError && error.code === "RESEND_TOO_SOON")) {
@@ -34,44 +36,52 @@ export function PhoneForm() {
         return;
       }
     }
-    router.push(withNext(`/verify?phone=${digits}`, currentNextPath()));
+    router.push(withNext(`/verify?contact=${encodeURIComponent(param)}`, currentNextPath()));
   }
 
   return (
     <form onSubmit={submit} noValidate className="mt-6 space-y-4">
       <div>
-        <label htmlFor="phone" className="mb-2 block text-sm font-medium text-muted">
-          Phone number
+        <label htmlFor="contact" className="mb-2 block text-sm font-medium text-muted">
+          Mobile number or email
         </label>
         <div
           className={`flex min-h-14 items-center gap-3 rounded-2xl border bg-bg/60 px-4 transition duration-200
             focus-within:border-lime focus-within:ring-4 focus-within:ring-lime/15 motion-reduce:transition-none
             ${showError ? "border-alert/70" : "border-line"}`}
         >
-          <span className="font-mono text-muted">+91</span>
-          <span aria-hidden className="h-6 w-px bg-line" />
+          {contact?.channel === "phone" && (
+            <>
+              <span className="font-mono text-muted">+91</span>
+              <span aria-hidden className="h-6 w-px bg-line" />
+            </>
+          )}
           <input
-            id="phone"
-            name="phone"
-            type="tel"
-            inputMode="numeric"
-            autoComplete="tel-national"
-            placeholder="98765 43210"
+            id="contact"
+            name="contact"
+            type="text"
+            // The email keyboard has both @ and a number row, so either kind can be typed without switching.
+            inputMode="email"
+            autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            placeholder="98765 43210 or you@example.com"
             autoFocus
-            value={formatPhone(digits)}
+            value={input}
             onChange={(e) => {
-              setDigits(cleanPhone(e.target.value));
+              setInput(e.target.value);
               setFailure(null);
             }}
             onBlur={() => setTouched(true)}
             aria-invalid={showError || undefined}
-            aria-describedby={showError ? "phone-error" : undefined}
-            className="w-full bg-transparent font-mono text-lg tracking-wide outline-none placeholder:text-muted/50"
+            aria-describedby={showError ? "contact-error" : undefined}
+            className="w-full bg-transparent text-lg outline-none placeholder:text-base placeholder:text-muted/50"
           />
         </div>
         {showError && (
-          <p id="phone-error" role="alert" className="mt-2 text-sm text-alert">
-            Enter a 10-digit mobile number.
+          <p id="contact-error" role="alert" className="mt-2 text-sm text-alert">
+            {contactHint(input)}
           </p>
         )}
         {failure && (
@@ -80,8 +90,8 @@ export function PhoneForm() {
           </p>
         )}
       </div>
-      <Button type="submit" wide loading={sending} disabled={!valid}>
-        Send OTP
+      <Button type="submit" wide loading={sending} disabled={!contact}>
+        {contact?.channel === "email" ? "Send code" : "Send OTP"}
       </Button>
     </form>
   );

@@ -13,6 +13,7 @@ describe('validateEnv', () => {
       NODE_ENV: 'development',
       PORT: 4000,
       WEB_ORIGINS: ['http://localhost:3000'],
+      EMAIL_FROM: 'eQueue <onboarding@resend.dev>',
     });
   });
 
@@ -41,5 +42,28 @@ describe('validateEnv', () => {
 
   it('rejects a URL with the wrong protocol', () => {
     expect(() => validateEnv({ ...valid, DATABASE_URL: 'mysql://localhost/db' })).toThrow(/DATABASE_URL/);
+  });
+
+  it('defaults EMAIL_FROM to the Resend test sender', () => {
+    expect(validateEnv(valid).EMAIL_FROM).toBe('eQueue <onboarding@resend.dev>');
+  });
+
+  it('refuses a Resend key that does not start with re_', () => {
+    expect(() => validateEnv({ ...valid, RESEND_API_KEY: 'abc' })).toThrow(/RESEND_API_KEY/);
+  });
+
+  it('requires a Resend key in production', () => {
+    expect(() => validateEnv({ ...valid, NODE_ENV: 'production', EMAIL_FROM: 'eQueue <no-reply@equeue.in>' })).toThrow(
+      /RESEND_API_KEY/,
+    );
+  });
+
+  it('refuses the resend.dev test sender in production', () => {
+    expect(() => validateEnv({ ...valid, NODE_ENV: 'production', RESEND_API_KEY: 're_123' })).toThrow(/EMAIL_FROM/);
+  });
+
+  it('accepts production with a key and an own-domain sender', () => {
+    const env = validateEnv({ ...valid, NODE_ENV: 'production', RESEND_API_KEY: 're_123', EMAIL_FROM: 'eQueue <no-reply@equeue.in>' });
+    expect(env.EMAIL_FROM).toBe('eQueue <no-reply@equeue.in>');
   });
 });

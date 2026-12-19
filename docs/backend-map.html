@@ -425,7 +425,7 @@ const NODES = [
   { id: "worker", x: 1040, y: 290, w: 140, h: 100, t: "Worker", s: ["NestJS standalone", "Lambda in prod"] },
   { id: "sched", x: 1040, y: 70, w: 140, h: 86, t: "Scheduler", s: ["cron (EventBridge)", "reconcile · sweep"], dashed: true },
   { id: "pg", x: 770, y: 460, w: 210, h: 130, t: "Postgres", s: ["Neon · Drizzle", "users · events", "bookings · event_notify", "pooled URL at runtime"] },
-  { id: "sms", x: 330, y: 540, w: 310, h: 64, t: "SMS provider (TBD)", s: ["SmsProvider interface · console in dev"], dashed: true },
+  { id: "sms", x: 330, y: 540, w: 310, h: 64, t: "SMS (TBD) · Email (Resend)", s: ["SmsProvider · EmailSender → Resend API"], dashed: true },
   { id: "notify", x: 1040, y: 480, w: 140, h: 90, t: "Push / SMS", s: ["queue-open alerts", "channel TBD"], dashed: true },
 ];
 const EDGES = [
@@ -441,7 +441,7 @@ const EDGES = [
   { a: "sched", b: "worker", d: "M1110,156 L1110,290", l: "cron", lx: 1120, ly: 228, dashed: 1 },
   { a: "worker", b: "redis", d: "M1050,290 C1050,230 1020,200 980,200", l: "rebuild", lx: 1010, ly: 262, dashed: 1 },
   { a: "worker", b: "notify", d: "M1150,390 L1150,480", l: "send", lx: 1158, ly: 440, dashed: 1 },
-  { a: "api", b: "sms", d: "M485,490 L485,540", l: "OTP", lx: 495, ly: 520, dashed: 1 },
+  { a: "api", b: "sms", d: "M485,490 L485,540", l: "codes", lx: 495, ly: 520, dashed: 1 },
 ];
 const NODE_INFO = {
   web: { h: "Web (apps/web)", d: "Next.js App Router with Tailwind v4. Today every screen reads mock data through `apps/web/src/lib/api`; each slice swaps one mock for `fetch` + zod parsing.", li: ["Imports only contracts, domain and tokens, never db", "`useLiveBooking(id)`: SSE with auto-reconnect, polling fallback", "Session = httpOnly JWT cookie (EventSource cannot send headers)"] },
@@ -452,7 +452,7 @@ const NODE_INFO = {
   worker: { h: "Worker (apps/worker)", d: "NestJS standalone. `main.ts` runs locally, `lambda.ts` in production with reserved concurrency. Handlers in `apps/worker/src/handlers/`.", li: ["Idempotent: ON CONFLICT DO NOTHING, status guards", "Returns partial batch failures", "Pool size 1–2 with the Neon pooled URL", "Missing dependency: `@equeue/contracts` (for job payloads)"] },
   sched: { h: "Scheduler", d: "Runs time-based jobs: reconcile Redis vs Postgres, no-show sweep. Not named in the plan; EventBridge is the natural AWS fit next to Lambda.", li: ["Proposed: EventBridge cron → worker"] },
   pg: { h: "Postgres: the record", d: "Neon serverless. One database is enough for about 17 writes/s average during a 10K rush. Drizzle with partial and trigram indexes.", li: ["Runtime: `DATABASE_URL` (pooled)", "Migrations only: `DATABASE_URL_DIRECT`", "Keyset paging on seq, never OFFSET", "Partition bookings by month only past ~100M rows"] },
-  sms: { h: "SMS provider", d: "Vendor not chosen (README open item). Kept behind a `SmsProvider` interface with a console implementation for dev.", li: ["Never log codes or full phone numbers"] },
+  sms: { h: "SMS and email delivery", d: "Phone codes: SMS vendor not chosen (README open item), behind `SmsProvider` with a console version for dev. Email codes: `EmailSender` → `POST https://api.resend.com/emails` with `RESEND_API_KEY` (plain fetch, no SDK); console in dev without a key.", li: ["Never log codes, full phones or full emails", "Email text lives in apps/api/src/auth/otp-email.ts", "Free plan: 100 emails/day, 3,000/month; a verified domain is needed to email anyone"] },
   notify: { h: "Push / SMS alerts", d: "When the host opens a queue, the worker tells everyone who tapped Notify me. Channel is TBD (push or SMS).", li: ["Rows stay until the visitor joins or the event closes"] },
 };
 const PROTOCOLS = [
@@ -524,14 +524,14 @@ const ENDPOINTS = [
     err: [["(body: status degraded)", 503, "Postgres or Redis does not answer within 1.5 s"]], src: "contracts/health.ts · apps/api/src/health" },
 
   { id: "otp-send", m: "POST", path: "/auth/otp/send", mod: "auth", slice: "F1", auth: "Public", proto: "REST", st: "contract", flow: "otp",
-    sum: "Built in F1. Send a 6-digit code to a phone. Codes live 5 minutes, allow 5 tries, and can be resent after 30 seconds.",
-    req: "SendOtpRequest { phone: 10 digits }", res: "200 SendOtpResponse { resendAfterSec: 30, expiresInSec: 300 }", touches: ["redis", "sms"],
-    steps: [["api", "Normalise the phone number (E.164)"], ["redis", "`INCR rl:{phone}` and `rl:{ip}` with EXPIRE; over the limit → 429"], ["redis", "Resend gate: an `otp:{phone}` younger than 30 s → 429"], ["domain", "Generate 6 digits and hash them. Never log the code or the full phone"], ["redis", "`HSET otp:{phone} hash tries=0` · `EXPIRE 300`"], ["ext", "`SmsProvider.send()`: console in dev, vendor TBD"]],
-    err: [["INVALID_PHONE", 400, "Cannot normalise"], ["RATE_LIMITED", 429, "Phone or IP over the limit"], ["RESEND_TOO_SOON", 429, "Less than 30 s since the last code"]], src: "skill auth-otp · README Rules for fairness" },
+    sum: "Built in F1. Send a 6-digit code to a phone (SMS) or an email address (Resend). Codes live 5 minutes, allow 5 tries, and can be resent after 30 seconds.",
+    req: "SendOtpRequest { contact: phone or email }", res: "200 SendOtpResponse { channel: phone|email, resendAfterSec: 30, expiresInSec: 300 }", touches: ["redis", "sms"],
+    steps: [["domain", "`parseContact`: an @ means email (lower-cased), else an Indian mobile (E.164)"], ["redis", "Resend gate: an `otp:{channel}:{address}` younger than 30 s → 429"], ["redis", "`INCR rl:otp-send:{channel}:{address}` and `rl:otp-send:ip:{ip}` with EXPIRE; over the limit → 429"], ["domain", "Generate 6 digits and HMAC them. Never log the code or the full contact"], ["redis", "`HSET otp:{channel}:{address} hash tries=0` · `EXPIRE 300`"], ["ext", "Phone: `SmsProvider` (console in dev). Email: `EmailSender` → Resend API (console in dev without RESEND_API_KEY)"]],
+    err: [["VALIDATION_FAILED", 400, "Neither a mobile number nor an email"], ["RATE_LIMITED", 429, "Contact or IP over the limit"], ["RESEND_TOO_SOON", 429, "Less than 30 s since the last code"], ["SEND_FAILED", 503, "SMS or email not accepted; the code is dropped so a retry works at once"]], src: "skill auth-otp · apps/api/src/auth/email.sender.ts" },
   { id: "otp-verify", m: "POST", path: "/auth/otp/verify", mod: "auth", slice: "F1", auth: "Public", proto: "REST", st: "contract", flow: "otp",
     sum: "Built in F1. Check the code, create or find the user, and start a session in httpOnly cookies.",
-    req: "VerifyOtpRequest { phone, code }", res: "200 Me + Set-Cookie: sid (server session in Postgres)", touches: ["redis", "pg"],
-    steps: [["redis", "`HGETALL otp:{phone}`; missing → expired"], ["redis", "`HINCRBY tries 1`; 5 or more → locked"], ["api", "Compare hashes in constant time"], ["pg", "Upsert `users` by phone, set `verified_at`"], ["redis", "`DEL otp:{phone}`"], ["pg", "`SignInService.signIn()`: insert into `sessions`, set the httpOnly `sid` cookie"]],
+    req: "VerifyOtpRequest { contact, code }", res: "200 Me + Set-Cookie: sid (server session in Postgres)", touches: ["redis", "pg"],
+    steps: [["redis", "Lua: `HINCRBY otp:{channel}:{address} tries 1` and read the hash; missing → expired"], ["redis", "more than 5 tries → locked"], ["api", "Compare hashes in constant time"], ["redis", "`DEL otp:{channel}:{address}`; only the request that deletes it wins"], ["pg", "Upsert `users` by phone or by email (separate accounts), set `verified_at`"], ["pg", "`SignInService.signIn()`: insert into `sessions`, set the httpOnly `sid` cookie"]],
     err: [["OTP_EXPIRED", 401, "No code stored (TTL passed)"], ["OTP_INVALID", 401, "Wrong code"], ["OTP_TOO_MANY_TRIES", 429, "5 wrong tries"]], src: "skill auth-otp" },
   { id: "logout", m: "POST", path: "/auth/logout", mod: "auth", slice: "F1", auth: "Signed in", proto: "REST", st: "contract",
     sum: "Built in F1. Deletes the session row and clears the cookie.", req: "—", res: "204", touches: [],
@@ -539,7 +539,7 @@ const ENDPOINTS = [
 
   { id: "me", m: "GET", path: "/me", mod: "me", slice: "F1", auth: "Signed in", proto: "REST", st: "contract",
     sum: "The signed-in user. Every verified user can also host; there is no separate host sign-up.",
-    req: "—", res: "Me { id, name (null until set), phoneVerified }", touches: ["pg"],
+    req: "—", res: "Me { id, name (null until set), verified }", touches: ["pg"],
     steps: [["api", "Global guard reads the `sid` cookie"], ["pg", "One query: session JOIN users"]],
     err: [["UNAUTHENTICATED", 401, "No or invalid session"]], src: "contracts/users.ts" },
   { id: "me-update", m: "PUT", path: "/me", mod: "me", slice: "F1", auth: "Signed in", proto: "REST", st: "contract",
@@ -727,19 +727,19 @@ const LANES = {
 // step: [from, to, label, note, isReply]
 const FLOWS = [
   { id: "otp", name: "OTP sign-in", slice: "F1", lanes: ["C", "A", "R", "P", "X"], steps: [
-    ["C", "A", "POST /auth/otp/send { phone }", "Normalise to E.164 before any key is built."],
-    ["A", "R", "INCR rl:{phone}, rl:{ip}", "Over the limit → 429 RATE_LIMITED. Limits for the IP are TBD."],
-    ["A", "R", "resend gate: otp:{phone} < 30 s?", "Too soon → 429 RESEND_TOO_SOON."],
-    ["A", "A", "6 digits → hash", "Only the hash is stored. Never log the code or the full phone."],
-    ["A", "R", "HSET otp:{phone} hash tries=0 EX 300", "5-minute TTL, 5 tries."],
-    ["A", "X", "SmsProvider.send()", "Console implementation in dev; vendor TBD."],
-    ["A", "C", "202 { resendAfterSec: 30 }", "", 1],
-    ["C", "A", "POST /auth/otp/verify { phone, code }", ""],
-    ["A", "R", "HGETALL + HINCRBY tries", "Missing → OTP_EXPIRED. 5 or more tries → locked."],
+    ["C", "A", "POST /auth/otp/send { contact }", "parseContact: an @ means email (lower-cased); else a mobile, E.164."],
+    ["A", "R", "resend gate: otp:{channel}:{address} < 30 s?", "Too soon → 429 RESEND_TOO_SOON."],
+    ["A", "R", "INCR rl:otp-send:{channel}:{address}, rl:otp-send:ip:{ip}", "Over the limit → 429 RATE_LIMITED. 5 per contact, 20 per IP, per hour."],
+    ["A", "A", "6 digits → HMAC", "Only the hash is stored. Never log the code or the full contact."],
+    ["A", "R", "HSET otp:{channel}:{address} hash tries=0 EX 300", "5-minute TTL, 5 tries."],
+    ["A", "X", "SMS (SmsProvider) or email (Resend)", "Console in dev. Email: POST api.resend.com/emails with Bearer RESEND_API_KEY."],
+    ["A", "C", "200 { channel, resendAfterSec: 30 }", "", 1],
+    ["C", "A", "POST /auth/otp/verify { contact, code }", ""],
+    ["A", "R", "Lua: HINCRBY tries + HGET hash", "Missing → OTP_EXPIRED. More than 5 tries → locked."],
     ["A", "A", "constant-time compare", "Avoids timing leaks."],
-    ["A", "P", "upsert users (phone) · verified_at", "Same user if the phone signed in before."],
-    ["A", "R", "DEL otp:{phone}", "A code works once."],
-    ["A", "C", "200 Me + Set-Cookie (JWT, refresh)", "httpOnly, secure, sameSite.", 1],
+    ["A", "R", "DEL otp:{channel}:{address}", "A code works once."],
+    ["A", "P", "upsert users (phone or email) · verified_at", "Phone and email are separate accounts."],
+    ["A", "C", "200 Me + Set-Cookie sid", "httpOnly, SameSite=Lax; session row in Postgres.", 1],
   ]},
   { id: "create", name: "Create event", slice: "F2", lanes: ["H", "A", "P", "R"], steps: [
     ["H", "A", "POST /events CreateEventRequest", "Drafts, Saved (scheduled) or open now."],
@@ -909,14 +909,14 @@ const REDIS = [
   ["stats:{eventId}", "HASH", "—", "avg_min, samples, head, status", "lifecycle steps · next.lua"],
   ["event:{code}", "JSON", "5 min", "event cache for the event page", "by-code · join; DEL on status change"],
   ["live:{eventId}", "PUB/SUB", "—", "one message per queue move", "next / leave / remove / start"],
-  ["otp:{phone}", "HASH", "5 min", "code hash, tries", "otp send / verify"],
+  ["otp:{channel}:{address}", "HASH", "5 min", "code hash, tries, sentAt", "otp send / verify"],
   ["rl:{phone} · rl:{ip}", "counter", "window", "rate limits", "otp, code lookup, booking"],
   ["active:{userId}", "SET", "—", "eventIds with an active booking: lets join.lua enforce 'max 3' atomically", "join / next / leave / remove", 1],
   ["bk:{eventId}", "HASH", "—", "bookingId → userId, so remove and SSE can find the queue member", "join / remove", 1],
   ["event:id:{id}", "JSON", "5 min", "event cache by id: the join route takes :id, the cache is keyed by code", "join", 1],
 ];
 const PG = [
-  ["users", "F1", ["id uuid PK", "name", "phone UNIQUE", "verified_at", "role"], []],
+  ["users", "F1", ["id uuid PK", "name NULL", "phone UNIQUE NULL", "email UNIQUE NULL (lower-case)", "verified_at", "role"], ["CHECK phone or email present"]],
   ["events", "F2", ["id uuid PK", "host_id → users", "code UNIQUE", "name, place", "lat?, lng? (both or neither)", "starts_at, queue_opens_at?", "status enum(6)", "min_per_person?", "max_party_size", "details jsonb"], ["trigram on name (search)"]],
   ["bookings", "F3", ["id uuid PK", "event_id → events", "user_id → users", "party_size", "seq bigint", "status waiting|called|served|no_show|left", "joined_at, called_at, served_at"], ["UNIQUE (event_id, user_id)", "(event_id, seq)", "(user_id, status)"]],
   ["event_notify", "F3", ["user_id → users", "event_id → events", "created_at"], ["PK (user_id, event_id)"]],
@@ -947,7 +947,7 @@ function renderJobs() {
 /* ---------------- ROADMAP ---------------- */
 const ROAD = [
   ["F0", "Backend skeleton", "Nest boots, health check, docker Postgres + Redis, Drizzle schema + first migration, RedisService, config module.", "add-api-endpoint · db-migration", "Drizzle + pg already in packages/db; ioredis in api."],
-  ["F1", "OTP login + session", "Send / verify, JWT cookie + refresh, route guard, SmsProvider interface (console in dev), rate limits.", "auth-otp", "New deps to approve: a JWT library, cookie parser."],
+  ["F1", "OTP login + session", "Built. Send / verify by phone or email, session cookie in Postgres, route guard, SmsProvider (console in dev), email via Resend, rate limits.", "auth-otp", "SMS vendor and DLT pending; verify a domain in Resend to email anyone."],
   ["F2", "Create event + My events", "Create, edit draft, host lists, code + QR.", "add-api-endpoint · db-migration", "QR library to pick (web)."],
   ["F3", "Code lookup + booking", "Event page by code, join Lua script, persist job + worker, Notify me.", "queue-engine · worker-job", "New dep to approve: SQS client (+ LocalStack or an in-memory queue locally)."],
   ["F4", "Live position + ETA", "SSE route, per-instance subscriber, ETA rules in domain, useLiveBooking.", "queue-engine", "Load-test SSE fan-out early."],
