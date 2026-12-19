@@ -22,6 +22,11 @@ Single package: pnpm --filter <name> <script>. Run lint, typecheck and the affec
 - Use pnpm only. No new dependency without asking.
 - Tailwind utilities for styling; custom colors live in packages/tokens/theme.css only.
 
+## Learning log (the owner is new to NestJS, Redis and Postgres)
+- After every implementation, add an entry at the top of docs/dev-log.md: what was built, new ideas in plain words, challenges and blockers hit, how each was fixed, and what the owner must do next.
+- End every implementation reply with a short plain-language "What happened" (3-6 lines). Explain a NestJS, Redis or Postgres term in one line the first time it shows up.
+- Before starting work, skim the latest dev-log entries for open blockers.
+
 ## Skills
 Use the project skills in .claude/skills when the task matches: add-api-endpoint, db-migration, queue-engine, auth-otp, worker-job, web-screen, mobile-screen, write-tests, review-and-commit.
 

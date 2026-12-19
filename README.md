@@ -56,7 +56,9 @@ cp .env.example .env
 docker compose -f infra/docker-compose.yml up -d    # Postgres + Redis
 pnpm db:generate && pnpm db:migrate
 pnpm dev                     # web :3000, api :4000
+curl localhost:4000/ready    # {"status":"ok","postgres":"up","redis":"up"}
 ```
+API docs (OpenAPI) at http://localhost:4000/docs. `/health` only says the process is up; `/ready` also checks Postgres and Redis.
 
 ## Scripts
 `pnpm dev` | `pnpm build` | `pnpm lint` | `pnpm test` | `pnpm db:generate` | `pnpm db:migrate`
@@ -67,7 +69,9 @@ pnpm dev                     # web :3000, api :4000
 | `DATABASE_URL` | Postgres URL used at runtime (Neon pooled URL in staging and production) |
 | `DATABASE_URL_DIRECT` | Direct Postgres URL, used only for migrations |
 | `REDIS_URL` | Redis connection |
-| `JWT_SECRET` | signs session tokens |
+| `JWT_SECRET` | signs session tokens (from F1) |
+| `PORT` | API port, default 4000 |
+| `NODE_ENV` | `development` (default), `test` or `production` |
 
 ## Roadmap
 Build plan: foundation and OTP login, then events and booking, then live queue and ETA, then hardening (10K-user load test, Redis-loss rebuild, alarms, deploy).

@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>eQueue · Backend map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+  /* Colours mirror packages/tokens/theme.css; extra hues only for method and service coding. */
+  :root {
+    --bg: #060B08; --panel: #0D1711; --forest: #101A15; --surface: #17251D; --ink: #07100C;
+    --line: rgb(188 255 207 / 0.14); --line-strong: rgb(188 255 207 / 0.26);
+    --text: #EAF5ED; --muted: #94A79B; --lime: #B8FF78; --lime-soft: #E6FFCE; --mint: #66E6B0;
+    --open: #8BF0C5; --alert: #FFA5A5;
+    --get: #66E6B0; --post: #B8FF78; --put: #FFD27A; --del: #FFA5A5; --sse: #B9A6FF;
+    --c-client: #EAF5ED; --c-api: #B8FF78; --c-redis: #FF9B85; --c-sqs: #FFD27A; --c-worker: #8BF0C5;
+    --c-pg: #8EC5FF; --c-ext: #94A79B; --c-domain: #B9A6FF;
+    --sans: "Manrope", system-ui, sans-serif; --display: "Space Grotesk", "Manrope", sans-serif;
+    --mono: "DM Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 var(--sans); -webkit-font-smoothing: antialiased; }
+  body::before { content: ""; position: fixed; inset: -20% -10% auto; height: 70vh; pointer-events: none; z-index: 0;
+    background: radial-gradient(40% 50% at 20% 20%, rgb(184 255 120 / 0.10), transparent 70%),
+                radial-gradient(35% 45% at 85% 10%, rgb(102 230 176 / 0.08), transparent 70%); }
+  main, header, nav, footer { position: relative; z-index: 1; }
+  a { color: var(--lime); }
+  code { font: 0.86em var(--mono); background: rgb(184 255 120 / 0.07); border: 1px solid var(--line); padding: 0.05em 0.35em; border-radius: 6px; color: var(--lime-soft); overflow-wrap: anywhere; }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 0 24px; }
+  h1, h2, h3 { font-family: var(--display); letter-spacing: -0.02em; margin: 0; }
+  h2 { font-size: 30px; }
+  h3 { font-size: 18px; }
+  .muted { color: var(--muted); }
+  .eyebrow { font: 500 12px var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--lime); }
+
+  /* Header + nav */
+  header { padding: 56px 0 28px; }
+  .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+  .logo { width: 38px; height: 38px; border-radius: 12px; background: var(--lime); color: var(--ink); display: grid; place-items: center; font: 700 20px var(--display); box-shadow: 0 0 40px rgb(184 255 120 / 0.35); }
+  header h1 { font-size: clamp(34px, 5vw, 56px); line-height: 1.02; max-width: 900px; }
+  header h1 em { font-style: normal; color: var(--lime); }
+  header p.lead { max-width: 820px; color: var(--muted); font-size: 17px; margin: 16px 0 0; }
+  nav.top { position: sticky; top: 0; z-index: 20; background: rgb(6 11 8 / 0.78); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+  nav.top .wrap { display: flex; gap: 6px; overflow-x: auto; padding-top: 12px; padding-bottom: 12px; scrollbar-width: none; }
+  nav.top a { flex: none; text-decoration: none; color: var(--muted); font: 600 13px var(--sans); padding: 8px 14px; border-radius: 999px; border: 1px solid transparent; transition: 0.2s; }
+  nav.top a:hover { color: var(--text); border-color: var(--line); }
+  nav.top a.on { color: var(--ink); background: var(--lime); }
+
+  section { padding: 56px 0 8px; }
+  .sec-head { display: flex; justify-content: space-between; align-items: end; gap: 24px; flex-wrap: wrap; margin-bottom: 22px; }
+  .sec-head p { margin: 6px 0 0; color: var(--muted); max-width: 720px; }
+
+  .card { background: linear-gradient(180deg, rgb(23 37 29 / 0.72), rgb(13 23 17 / 0.72)); border: 1px solid var(--line); border-radius: 20px; }
+  .pad { padding: 20px; }
+
+  /* Stats */
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 12px; margin-top: 30px; }
+  .stat { padding: 16px 18px; }
+  .stat b { display: block; font: 700 38px/1 var(--display); color: var(--lime); }
+  .stat span { color: var(--muted); font-size: 13px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 18px; font-size: 13px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+
+  /* State dots */
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
+  .st-contract { background: var(--lime); box-shadow: 0 0 10px rgb(184 255 120 / 0.6); }
+  .st-planned { background: transparent; border: 2px solid var(--put); }
+  .st-proposed { background: transparent; border: 2px dashed var(--sse); }
+
+  /* Method badge */
+  .m { font: 500 11px var(--mono); padding: 3px 7px; border-radius: 6px; color: var(--ink); min-width: 52px; text-align: center; display: inline-block; flex: none; }
+  .m-GET { background: var(--get); } .m-POST { background: var(--post); } .m-PUT { background: var(--put); }
+  .m-DELETE { background: var(--del); } .m-SSE { background: var(--sse); }
+
+  .chip { display: inline-flex; align-items: center; gap: 6px; font: 500 12px var(--mono); padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); background: rgb(6 11 8 / 0.4); }
+  button.chip { cursor: pointer; transition: 0.15s; }
+  button.chip:hover { color: var(--text); border-color: var(--line-strong); }
+  button.chip.on { background: var(--lime); color: var(--ink); border-color: var(--lime); }
+  .tag { font: 500 10.5px var(--mono); padding: 2px 7px; border-radius: 5px; text-transform: uppercase; letter-spacing: 0.06em; border: 1px solid currentColor; flex: none; }
+  .t-redis { color: var(--c-redis); } .t-pg { color: var(--c-pg); } .t-sqs { color: var(--c-sqs); } .t-worker { color: var(--c-worker); }
+  .t-domain { color: var(--c-domain); } .t-api { color: var(--c-api); } .t-ext { color: var(--c-ext); } .t-sse { color: var(--sse); } .t-client { color: var(--c-client); }
+
+  /* Architecture */
+  .arch { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; }
+  @media (max-width: 1000px) { .arch { grid-template-columns: 1fr; } }
+  .arch svg { width: 100%; height: auto; display: block; }
+  .node { cursor: pointer; }
+  .node rect.box { fill: var(--panel); stroke: var(--line-strong); stroke-width: 1.2; transition: 0.2s; }
+  .node:hover rect.box, .node.sel rect.box { stroke: var(--lime); fill: #12201a; }
+  .node.sel rect.box { filter: drop-shadow(0 0 14px rgb(184 255 120 / 0.35)); }
+  .node text { fill: var(--text); font-family: var(--sans); }
+  .node .ttl { font: 700 15px var(--display); }
+  .node .sub { fill: var(--muted); font-size: 11px; font-family: var(--mono); }
+  .node .chipbox { fill: rgb(184 255 120 / 0.06); stroke: var(--line); }
+  .edge { fill: none; stroke: var(--line-strong); stroke-width: 1.6; }
+  .edge.flow { stroke-dasharray: 3 9; stroke-width: 2; animation: dash 1.4s linear infinite; }
+  .edge.dashed { stroke-dasharray: 6 6; }
+  .edge.hot { stroke: var(--lime); }
+  .elabel { font: 500 10.5px var(--mono); fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 5px; }
+  .elabel.hot { fill: var(--lime); }
+  @keyframes dash { to { stroke-dashoffset: -24; } }
+  .side h3 { margin-bottom: 6px; }
+  .side ul { padding-left: 18px; margin: 10px 0; color: var(--muted); }
+  .side li { margin: 4px 0; }
+  .side li b { color: var(--text); font-weight: 600; }
+  .proto { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 12px; margin-top: 16px; }
+  .proto .card { padding: 16px; }
+  .proto h4 { margin: 0 0 4px; font: 600 14px var(--display); display: flex; gap: 8px; align-items: center; }
+  .proto p { margin: 0; color: var(--muted); font-size: 13.5px; }
+
+  /* Flows */
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .seq-shell { margin-top: 16px; }
+  .seq-ctrl { display: flex; gap: 8px; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .btn { font: 600 13px var(--sans); border-radius: 999px; padding: 8px 16px; border: 1px solid var(--line-strong); color: var(--text); background: transparent; cursor: pointer; transition: 0.15s; }
+  .btn:hover { border-color: var(--lime); }
+  .btn.primary { background: var(--lime); color: var(--ink); border-color: var(--lime); }
+  .btn:active { transform: scale(0.97); }
+  .caption { margin-left: auto; color: var(--muted); font-size: 13px; }
+  .seq-scroll { overflow-x: auto; }
+  .seq { position: relative; min-width: 860px; padding: 0 0 18px; }
+  .lanes { display: grid; position: sticky; top: 0; background: var(--panel); z-index: 2; padding: 14px 0 10px; border-bottom: 1px solid var(--line); }
+  .lane-h { text-align: center; }
+  .lane-h span { display: inline-block; font: 600 12.5px var(--display); padding: 6px 12px; border-radius: 10px; border: 1px solid currentColor; background: rgb(6 11 8 / 0.6); }
+  .lifeline { position: absolute; top: 52px; bottom: 0; width: 1px; background: repeating-linear-gradient(to bottom, var(--line-strong) 0 4px, transparent 4px 9px); }
+  .row { position: relative; height: 50px; transition: opacity 0.3s; }
+  .row.dim { opacity: 0.16; }
+  .row.cur .arrow, .row.cur .self { filter: drop-shadow(0 0 8px rgb(184 255 120 / 0.55)); }
+  .row.cur .alabel { color: var(--lime-soft); }
+  .arrow { position: absolute; top: 31px; height: 2px; background: currentColor; }
+  .arrow.ret { background: repeating-linear-gradient(90deg, currentColor 0 6px, transparent 6px 11px); }
+  .arrow::after { content: ""; position: absolute; top: -5px; right: -2px; border: 6px solid transparent; border-left: 9px solid currentColor; border-right: 0; }
+  .arrow.rev::after { right: auto; left: -2px; border-left: 0; border-right: 9px solid currentColor; }
+  .arrow .pkt { position: absolute; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--lime-soft); box-shadow: 0 0 12px var(--lime); left: 0; opacity: 0; }
+  .row.cur .arrow .pkt { animation: pkt 0.75s ease-out forwards; }
+  .row.cur .arrow.rev .pkt { animation-name: pktrev; }
+  @keyframes pkt { 0% { left: 0; opacity: 1; } 100% { left: calc(100% - 10px); opacity: 0.2; } }
+  @keyframes pktrev { 0% { left: calc(100% - 10px); opacity: 1; } 100% { left: 0; opacity: 0.2; } }
+  .alabel { position: absolute; top: 7px; font: 500 12px var(--mono); color: var(--text); white-space: nowrap; transform: translateX(-50%); background: var(--panel); padding: 1px 6px; border-radius: 6px; max-width: 46%; overflow: hidden; text-overflow: ellipsis; }
+  .self { position: absolute; top: 12px; transform: translateX(-50%); font: 500 12px var(--mono); padding: 5px 10px; border-radius: 8px; border: 1px solid currentColor; background: var(--forest); white-space: nowrap; }
+  .self i { font-style: normal; color: var(--text); }
+  .num { position: absolute; left: 8px; top: 21px; font: 500 11px var(--mono); color: var(--muted); width: 22px; text-align: right; }
+  .seq-note { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px 18px; border-top: 1px solid var(--line); }
+  @media (max-width: 800px) { .seq-note { grid-template-columns: 1fr; } }
+  .seq-note ol { margin: 0; padding-left: 22px; color: var(--muted); font-size: 13.5px; }
+  .seq-note ol li { margin: 3px 0; cursor: pointer; }
+  .seq-note ol li.on { color: var(--lime-soft); }
+  .now { font-size: 15px; }
+  .now .step-k { font: 500 12px var(--mono); color: var(--lime); }
+  .now p { margin: 6px 0 0; color: var(--muted); }
+
+  /* Endpoint explorer */
+  .ex { display: grid; grid-template-columns: 430px minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 1000px) { .ex { grid-template-columns: 1fr; } }
+  .toolbar { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-bottom: 1px solid var(--line); }
+  .toolbar input { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line-strong); border-radius: 12px; padding: 11px 14px; font: 14px var(--sans); outline: none; }
+  .toolbar input:focus { border-color: var(--lime); box-shadow: 0 0 0 3px rgb(184 255 120 / 0.15); }
+  .chiprow { display: flex; gap: 6px; flex-wrap: wrap; }
+  .eplist { max-height: 760px; overflow: auto; padding: 8px; }
+  .grp { font: 500 11px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); padding: 14px 10px 6px; }
+  .ep { width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 12px; border: 1px solid transparent; background: none; color: var(--text); text-align: left; cursor: pointer; font: 13px var(--mono); transition: 0.12s; }
+  .ep:hover { background: rgb(184 255 120 / 0.05); }
+  .ep.on { border-color: var(--lime); background: rgb(184 255 120 / 0.08); }
+  .ep .p { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ep .sl { font-size: 11px; color: var(--muted); }
+  .detail { padding: 24px; position: sticky; top: 76px; }
+  .d-head { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .d-head .path { font: 500 20px var(--mono); word-break: break-all; }
+  .d-sum { color: var(--muted); margin: 10px 0 18px; font-size: 15px; }
+  .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 18px; }
+  .kv div { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: rgb(6 11 8 / 0.35); }
+  .kv small { display: block; font: 500 10.5px var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; }
+  .kv span { font-size: 13.5px; }
+  .shape { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 18px; }
+  @media (max-width: 700px) { .shape { grid-template-columns: 1fr; } }
+  .shape pre { margin: 0; font: 12.5px/1.5 var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px; white-space: pre-wrap; color: var(--lime-soft); }
+  .shape small { font: 500 10.5px var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); display: block; margin-bottom: 5px; }
+  .steps { list-style: none; padding: 0; margin: 0 0 18px; counter-reset: s; }
+  .steps li { counter-increment: s; display: flex; gap: 10px; align-items: baseline; padding: 8px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
+  .steps li::before { content: counter(s); font: 500 11px var(--mono); color: var(--muted); width: 18px; text-align: right; flex: none; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th { text-align: left; font: 500 10.5px var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  .d-sub { font: 600 13px var(--display); margin: 0 0 8px; color: var(--text); }
+  .src { font-size: 12.5px; color: var(--muted); margin-top: 16px; }
+  .note { border-left: 3px solid var(--put); padding: 8px 12px; background: rgb(255 210 122 / 0.06); border-radius: 0 10px 10px 0; font-size: 13.5px; margin-bottom: 18px; }
+  .note.prop { border-color: var(--sse); background: rgb(185 166 255 / 0.06); }
+
+  /* Lifecycle */
+  .life { display: flex; align-items: stretch; gap: 0; overflow-x: auto; padding: 26px 20px 10px; }
+  .st { flex: none; width: 150px; border-radius: 16px; border: 1px solid var(--line-strong); padding: 14px; background: var(--panel); text-align: center; }
+  .st b { font: 700 17px var(--display); display: block; }
+  .st small { color: var(--muted); font-size: 12px; }
+  .st.join { border-color: var(--mint); box-shadow: inset 0 0 0 1px rgb(102 230 176 / 0.25), 0 0 24px rgb(102 230 176 / 0.12); }
+  .st.prop { border-style: dashed; border-color: var(--sse); }
+  .conn { flex: 1 0 120px; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 0 6px; gap: 6px; }
+  .conn .ln { width: 100%; height: 2px; background: linear-gradient(90deg, var(--line-strong), var(--lime)); position: relative; }
+  .conn .ln::after { content: ""; position: absolute; right: -1px; top: -5px; border: 6px solid transparent; border-left: 9px solid var(--lime); border-right: 0; }
+  .conn.prop .ln { background: repeating-linear-gradient(90deg, var(--sse) 0 6px, transparent 6px 11px); }
+  .conn.prop .ln::after { border-left-color: var(--sse); }
+  .conn code { font-size: 11px; }
+  .paused { display: flex; justify-content: flex-end; padding: 0 20px 20px; }
+
+  /* Data */
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 1000px) { .two { grid-template-columns: 1fr; } }
+  .tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; padding: 16px; }
+  .tbl { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: rgb(6 11 8 / 0.35); }
+  .tbl h4 { margin: 0; padding: 10px 14px; font: 600 14px var(--mono); color: var(--c-pg); border-bottom: 1px solid var(--line); background: rgb(142 197 255 / 0.06); display: flex; justify-content: space-between; }
+  .tbl ul { list-style: none; margin: 0; padding: 8px 14px 12px; font: 12.5px/1.7 var(--mono); color: var(--muted); }
+  .tbl li b { color: var(--text); font-weight: 500; }
+  .tbl .ix { color: var(--put); }
+  tr.prop td:first-child code { border-style: dashed; border-color: var(--sse); }
+
+  /* Workers */
+  .jobs { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+  .job { padding: 18px; }
+  .job .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .job p { margin: 6px 0; color: var(--muted); font-size: 13.5px; }
+  .job pre { margin: 8px 0; font: 12px/1.5 var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; white-space: pre-wrap; color: var(--lime-soft); }
+
+  /* Roadmap */
+  .road { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; }
+  .slice { padding: 18px; display: flex; flex-direction: column; gap: 8px; position: relative; overflow: hidden; }
+  .slice .k { font: 700 44px/1 var(--display); color: transparent; -webkit-text-stroke: 1px var(--lime); position: absolute; right: 14px; top: 10px; opacity: 0.6; }
+  .slice h3 { padding-right: 70px; }
+  .slice p { margin: 0; color: var(--muted); font-size: 13.5px; }
+  .slice .eps { display: flex; flex-direction: column; gap: 4px; font: 12px var(--mono); }
+  .slice .eps span { display: flex; gap: 8px; align-items: center; }
+  .slice .eps .m { min-width: 46px; font-size: 10px; padding: 2px 5px; }
+  .slice .btn { align-self: flex-start; margin-top: auto; }
+
+  /* Gaps */
+  .gaps { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; }
+  @media (max-width: 500px) { .gaps { grid-template-columns: 1fr; } }
+  .gap { padding: 18px; border-left: 3px solid var(--put); }
+  .gap.b { border-left-color: var(--alert); }
+  .gap.d { border-left-color: var(--sse); }
+  .gap .top { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
+  .gap h3 { font-size: 16px; }
+  .gap p { margin: 6px 0; color: var(--muted); font-size: 13.5px; }
+  .gap p b { color: var(--text); font-weight: 600; }
+  .sev { font: 500 10.5px var(--mono); padding: 2px 8px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.08em; }
+  .sev.b { background: rgb(255 165 165 / 0.15); color: var(--alert); }
+  .sev.s { background: rgb(255 210 122 / 0.14); color: var(--put); }
+  .sev.d { background: rgb(185 166 255 / 0.14); color: var(--sse); }
+
+  footer { padding: 60px 0 50px; color: var(--muted); font-size: 13px; }
+  .fade { animation: fade-up 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  @keyframes fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    html { scroll-behavior: auto; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="brand"><div class="logo">e</div><span class="eyebrow">eQueue · Backend map · 19 Dec 2026</span></div>
+    <h1>Every endpoint, flow and service <em>we are about to build</em>.</h1>
+    <p class="lead">Built from README.md, docs/architecture.md, docs/decisions.md, docs/plans/web-ui-plan.md, packages/contracts, packages/domain and the project skills. Items marked <b style="color:var(--sse)">proposed</b> are not in the plan yet; they fill a gap I found, and each needs your go.</p>
+    <div class="stats" id="stats"></div>
+    <div class="legend">
+      <span><i class="dot st-contract"></i> Contract exists in <code>packages/contracts</code></span>
+      <span><i class="dot st-planned"></i> Planned in docs, contract still missing</span>
+      <span><i class="dot st-proposed"></i> Proposed: not in the plan yet (gap)</span>
+    </div>
+  </div>
+</header>
+
+<nav class="top"><div class="wrap" id="nav">
+  <a href="#overview">System</a><a href="#flows">Flows</a><a href="#endpoints">Endpoints</a><a href="#lifecycle">Lifecycle</a>
+  <a href="#data">Redis + Postgres</a><a href="#workers">Worker jobs</a><a href="#roadmap">Build order</a><a href="#gaps">Gaps to decide</a>
+</div></nav>
+
+<main class="wrap">
+
+<!-- ============ OVERVIEW ============ -->
+<section id="overview">
+  <div class="sec-head">
+    <div><div class="eyebrow">01 · System</div><h2>Services and how they talk</h2>
+      <p>Only the API and the worker touch Postgres and Redis. Click a box to see what it owns.</p></div>
+  </div>
+  <div class="arch">
+    <div class="card pad">
+      <svg viewBox="0 0 1200 630" role="img" aria-label="eQueue architecture diagram">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="rgb(188 255 207 / 0.5)"/></marker>
+          <marker id="ahh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B8FF78"/></marker>
+        </defs>
+        <g id="edges"></g>
+        <g id="nodes"></g>
+      </svg>
+    </div>
+    <div class="card pad side" id="nodeInfo"></div>
+  </div>
+  <div class="proto" id="protocols"></div>
+</section>
+
+<!-- ============ FLOWS ============ -->
+<section id="flows">
+  <div class="sec-head">
+    <div><div class="eyebrow">02 · Workflows</div><h2>Request flows, step by step</h2>
+      <p>Each flow is a sequence across services. Press Play to walk it, or click a step. Dashed arrows are replies.</p></div>
+  </div>
+  <div class="tabs" id="flowTabs"></div>
+  <div class="card seq-shell">
+    <div class="seq-ctrl">
+      <button class="btn primary" id="play">▶ Play</button>
+      <button class="btn" id="prev">← Step</button>
+      <button class="btn" id="next">Step →</button>
+      <button class="btn" id="reset">Show all</button>
+      <span class="caption" id="flowMeta"></span>
+    </div>
+    <div class="seq-scroll"><div class="seq" id="seq"></div></div>
+    <div class="seq-note">
+      <div class="now" id="now"></div>
+      <ol id="stepList"></ol>
+    </div>
+  </div>
+</section>
+
+<!-- ============ ENDPOINTS ============ -->
+<section id="endpoints">
+  <div class="sec-head">
+    <div><div class="eyebrow">03 · API surface</div><h2>Endpoint explorer</h2>
+      <p>Every route the screens call, plus the ones the plan implies but does not name yet. Pick one to see its contract, the work it does in each service, and its errors.</p></div>
+  </div>
+  <div class="ex">
+    <div class="card">
+      <div class="toolbar">
+        <input id="q" type="search" placeholder="Search path, Redis key, table, error…" aria-label="Search endpoints">
+        <div class="chiprow" id="sliceChips"></div>
+        <div class="chiprow" id="stChips"></div>
+      </div>
+      <div class="eplist" id="eplist"></div>
+    </div>
+    <div class="card detail" id="detail"></div>
+  </div>
+</section>
+
+<!-- ============ LIFECYCLE ============ -->
+<section id="lifecycle">
+  <div class="sec-head">
+    <div><div class="eyebrow">04 · Event lifecycle</div><h2>What each status allows</h2>
+      <p>Rules in <code>packages/domain/src/event-lifecycle.ts</code>. Nothing moves on its own: the host presses each step. Green border = accepts joins.</p></div>
+  </div>
+  <div class="card">
+    <div class="life" id="life"></div>
+    <div class="paused"><div style="text-align:center">
+      <div class="conn prop" style="flex:none;width:150px;height:40px"><code>pause ⇅ resume</code></div>
+      <div class="st prop"><b>paused</b><small>Live on hold · proposed routes</small></div>
+    </div></div>
+    <div style="padding:0 20px 20px;overflow-x:auto"><table id="lifeTable"></table></div>
+  </div>
+</section>
+
+<!-- ============ DATA ============ -->
+<section id="data">
+  <div class="sec-head">
+    <div><div class="eyebrow">05 · State</div><h2>Redis is live state, Postgres is the record</h2>
+      <p>Position is always the Redis rank and is never stored in Postgres. Note: <code>packages/db/src/index.ts</code> is still empty, so every table below is still to create.</p></div>
+  </div>
+  <div class="two">
+    <div class="card" style="overflow-x:auto"><div class="pad" style="padding-bottom:0"><h3 style="color:var(--c-redis)">Redis keys</h3></div>
+      <table id="redisTable" style="margin:8px 0 10px"></table></div>
+    <div class="card"><div class="pad" style="padding-bottom:0"><h3 style="color:var(--c-pg)">Postgres tables (Neon, Drizzle)</h3></div>
+      <div class="tables" id="pgTables"></div></div>
+  </div>
+</section>
+
+<!-- ============ WORKERS ============ -->
+<section id="workers">
+  <div class="sec-head">
+    <div><div class="eyebrow">06 · Background</div><h2>Worker jobs</h2>
+      <p>NestJS standalone app. Production: AWS Lambda behind SQS, with a DLQ. Locally: a plain runner on an in-memory queue or LocalStack. Every handler is idempotent and takes a batch.</p></div>
+  </div>
+  <div class="jobs" id="jobs"></div>
+</section>
+
+<!-- ============ ROADMAP ============ -->
+<section id="roadmap">
+  <div class="sec-head">
+    <div><div class="eyebrow">07 · Build order</div><h2>Vertical slices F0 → F7, then hardening</h2>
+      <p>From docs/plans/web-ui-plan.md. Each slice: contracts → API → worker → web wiring → tests. Switch the slice's mock off when its endpoint lands.</p></div>
+  </div>
+  <div class="road" id="road"></div>
+</section>
+
+<!-- ============ GAPS ============ -->
+<section id="gaps">
+  <div class="sec-head">
+    <div><div class="eyebrow">08 · Open questions</div><h2>Gaps and contradictions to decide</h2>
+      <p>Found while mapping the plan. Each one has a suggested answer; none is applied. Red = settle before that slice starts.</p></div>
+    <div class="legend" style="margin:0"><span><span class="sev b">blocker</span></span><span><span class="sev s">settle in slice</span></span><span><span class="sev d">decision</span></span></div>
+  </div>
+  <div class="gaps" id="gapList"></div>
+</section>
+
+</main>
+
+<footer><div class="wrap">
+  Sources: README.md · docs/architecture.md · docs/decisions.md · docs/plans/web-ui-plan.md · packages/contracts/src · packages/domain/src · .claude/skills · apps/web/src/lib/api. When the plan changes, update this file in the same change.
+</div></footer>
+
+<script>
+/* ---------------- helpers ---------------- */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const fmt = (s) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+const ST_LABEL = { contract: "Contract", planned: "Planned", proposed: "Proposed" };
+
+/* ---------------- SYSTEM DIAGRAM ---------------- */
+const NODES = [
+  { id: "web", x: 30, y: 140, w: 190, h: 110, t: "Web", s: ["Next.js App Router", "apps/web · :3000"] },
+  { id: "mobile", x: 30, y: 330, w: 190, h: 100, t: "Mobile (later)", s: ["Expo · apps/mobile", "same API"], dashed: true },
+  { id: "api", x: 330, y: 60, w: 310, h: 430, t: "API", s: ["NestJS · apps/api · :4000"], mods: ["auth", "me", "events", "host console", "bookings", "live (SSE)", "notify", "health"] },
+  { id: "redis", x: 770, y: 50, w: 210, h: 180, t: "Redis", s: ["ZSET queue:{eventId}", "HASH party · stats", "cache event:{code}", "PUB/SUB live:{eventId}", "otp · rl counters"] },
+  { id: "sqs", x: 770, y: 290, w: 210, h: 100, t: "SQS", s: ["persist-booking", "booking-status · notify", "+ DLQ"] },
+  { id: "worker", x: 1040, y: 290, w: 140, h: 100, t: "Worker", s: ["NestJS standalone", "Lambda in prod"] },
+  { id: "sched", x: 1040, y: 70, w: 140, h: 86, t: "Scheduler", s: ["cron (EventBridge)", "reconcile · sweep"], dashed: true },
+  { id: "pg", x: 770, y: 460, w: 210, h: 130, t: "Postgres", s: ["Neon · Drizzle", "users · events", "bookings · event_notify", "pooled URL at runtime"] },
+  { id: "sms", x: 330, y: 540, w: 310, h: 64, t: "SMS provider (TBD)", s: ["SmsProvider interface · console in dev"], dashed: true },
+  { id: "notify", x: 1040, y: 480, w: 140, h: 90, t: "Push / SMS", s: ["queue-open alerts", "channel TBD"], dashed: true },
+];
+const EDGES = [
+  { a: "web", b: "api", d: "M220,180 L330,180", l: "REST/JSON", lx: 275, ly: 170, flow: 1 },
+  { a: "api", b: "web", d: "M330,215 L220,215", l: "SSE stream", lx: 275, ly: 236, flow: 1 },
+  { a: "mobile", b: "api", d: "M220,380 L330,380", l: "REST + SSE", lx: 275, ly: 370, dashed: 1 },
+  { a: "api", b: "redis", d: "M640,120 L770,120", l: "RESP · Lua", lx: 705, ly: 110, flow: 1 },
+  { a: "redis", b: "api", d: "M770,190 L640,190", l: "PUB/SUB", lx: 705, ly: 210, flow: 1 },
+  { a: "api", b: "sqs", d: "M640,340 L770,340", l: "SendMessage", lx: 705, ly: 330, flow: 1 },
+  { a: "sqs", b: "worker", d: "M980,340 L1040,340", l: "batch", lx: 1010, ly: 330, flow: 1 },
+  { a: "worker", b: "pg", d: "M1070,390 C1070,470 1030,525 980,525", l: "batch SQL", lx: 1040, ly: 452, flow: 1 },
+  { a: "api", b: "pg", d: "M640,450 C710,450 700,520 770,520", l: "Drizzle", lx: 705, ly: 470 },
+  { a: "sched", b: "worker", d: "M1110,156 L1110,290", l: "cron", lx: 1120, ly: 228, dashed: 1 },
+  { a: "worker", b: "redis", d: "M1050,290 C1050,230 1020,200 980,200", l: "rebuild", lx: 1010, ly: 262, dashed: 1 },
+  { a: "worker", b: "notify", d: "M1150,390 L1150,480", l: "send", lx: 1158, ly: 440, dashed: 1 },
+  { a: "api", b: "sms", d: "M485,490 L485,540", l: "OTP", lx: 495, ly: 520, dashed: 1 },
+];
+const NODE_INFO = {
+  web: { h: "Web (apps/web)", d: "Next.js App Router with Tailwind v4. Today every screen reads mock data through `apps/web/src/lib/api`; each slice swaps one mock for `fetch` + zod parsing.", li: ["Imports only contracts, domain and tokens, never db", "`useLiveBooking(id)`: SSE with auto-reconnect, polling fallback", "Session = httpOnly JWT cookie (EventSource cannot send headers)"] },
+  mobile: { h: "Mobile (later)", d: "Expo app, built after each web slice works. Same REST API. SSE on React Native needs a library or polling; ask before choosing.", li: ["Shared client code: open question `packages/client`"] },
+  api: { h: "API (apps/api)", d: "NestJS modular monolith. REST + SSE, OpenAPI through @nestjs/swagger. Thin controllers validate with zod contracts; rules come from `@equeue/domain`.", li: ["**Guards:** JWT cookie, host ownership, @nestjs/throttler", "**Queue writes:** one Lua script per action, no read-then-write", "**Live:** ONE Redis subscriber per instance fans out to its own SSE clients", "**Errors:** stable codes (`EVENT_CLOSED`, `BOOKING_LIMIT`, …)", "Already installed: ioredis, throttler, swagger, config"] },
+  redis: { h: "Redis: live state", d: "Sorted set per event is the live queue. Also cache, pub/sub and abuse counters. Hosting is still an open item.", li: ["Position = ZRANK, never stored", "Cache only what many users read at once (event by code, stats)", "Never cache positions or 'my bookings'", "If lost: rebuild from Postgres bookings ordered by seq"] },
+  sqs: { h: "SQS: job queue", d: "Decouples Postgres from the booking path: a database hiccup cannot fail a booking, and bursts scale. A DLQ catches poison messages.", li: ["Payload schemas live in `packages/contracts` (zod)", "Locally: in-memory queue or LocalStack behind the same interface", "Needs `@aws-sdk/client-sqs`: new dependency, ask first"] },
+  worker: { h: "Worker (apps/worker)", d: "NestJS standalone. `main.ts` runs locally, `lambda.ts` in production with reserved concurrency. Handlers in `apps/worker/src/handlers/`.", li: ["Idempotent: ON CONFLICT DO NOTHING, status guards", "Returns partial batch failures", "Pool size 1–2 with the Neon pooled URL", "Missing dependency: `@equeue/contracts` (for job payloads)"] },
+  sched: { h: "Scheduler", d: "Runs time-based jobs: reconcile Redis vs Postgres, no-show sweep. Not named in the plan; EventBridge is the natural AWS fit next to Lambda.", li: ["Proposed: EventBridge cron → worker"] },
+  pg: { h: "Postgres: the record", d: "Neon serverless. One database is enough for about 17 writes/s average during a 10K rush. Drizzle with partial and trigram indexes.", li: ["Runtime: `DATABASE_URL` (pooled)", "Migrations only: `DATABASE_URL_DIRECT`", "Keyset paging on seq, never OFFSET", "Partition bookings by month only past ~100M rows"] },
+  sms: { h: "SMS provider", d: "Vendor not chosen (README open item). Kept behind a `SmsProvider` interface with a console implementation for dev.", li: ["Never log codes or full phone numbers"] },
+  notify: { h: "Push / SMS alerts", d: "When the host opens a queue, the worker tells everyone who tapped Notify me. Channel is TBD (push or SMS).", li: ["Rows stay until the visitor joins or the event closes"] },
+};
+const PROTOCOLS = [
+  ["HTTPS · REST/JSON", "t-api", "Client ↔ API. Bodies validated by zod schemas from `@equeue/contracts`, documented in OpenAPI so clients can be generated."],
+  ["SSE (text/event-stream)", "t-sse", "API → client, one-way live updates for the tracker and host console. Heartbeat comment every ~15 s; client reconnects with backoff, falls back to polling."],
+  ["JWT in httpOnly cookie", "t-client", "Issued after OTP verify, secure and sameSite, plus a refresh token. Cookies also work for EventSource, which cannot set headers."],
+  ["Redis RESP · Lua · Pub/Sub", "t-redis", "ioredis. Joins and queue moves run as Lua scripts (EVALSHA) so each one is atomic. One PUBLISH on `live:{eventId}` per queue move."],
+  ["AWS SQS · Lambda", "t-sqs", "API sends jobs; Lambda event source mapping delivers batches to the worker; partial batch responses; DLQ after N tries."],
+  ["Postgres wire · Drizzle", "t-pg", "Typed queries from `@equeue/db`. Pooled Neon URL for API and Lambda, direct URL only for migrations."],
+];
+function drawArch() {
+  const ns = "http://www.w3.org/2000/svg";
+  $("#edges").innerHTML = EDGES.map((e, i) =>
+    `<path class="edge ${e.dashed ? "dashed" : ""}" data-e="${i}" d="${e.d}" marker-end="url(#ah)"/>` +
+    (e.flow ? `<path class="edge flow" data-e="${i}" d="${e.d}"/>` : "") +
+    `<text class="elabel" data-e="${i}" x="${e.lx}" y="${e.ly}" text-anchor="${e.lx > 1100 ? "start" : "middle"}">${esc(e.l)}</text>`).join("");
+  $("#nodes").innerHTML = NODES.map((n) => {
+    let inner = `<rect class="box" x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="16" ${n.dashed ? 'stroke-dasharray="6 5"' : ""}/>`;
+    inner += `<text class="ttl" x="${n.x + 16}" y="${n.y + 28}">${esc(n.t)}</text>`;
+    n.s.forEach((s, i) => { inner += `<text class="sub" x="${n.x + 16}" y="${n.y + 48 + i * 16}">${esc(s)}</text>`; });
+    if (n.mods) n.mods.forEach((m, i) => {
+      const cx = n.x + 16 + (i % 2) * 142, cy = n.y + 82 + Math.floor(i / 2) * 44;
+      inner += `<rect class="chipbox" x="${cx}" y="${cy}" width="134" height="34" rx="10"/><text x="${cx + 12}" y="${cy + 22}" style="font:500 12px var(--mono)">${esc(m)}</text>`;
+    });
+    if (n.id === "api") {
+      ["guards: JWT · throttler · zod pipe", "1 Redis subscriber → SSE fan-out", "OpenAPI via @nestjs/swagger"].forEach((s, i) => {
+        inner += `<text class="sub" x="${n.x + 16}" y="${n.y + 290 + i * 20}">• ${esc(s)}</text>`;
+      });
+      inner += `<text class="sub" x="${n.x + 16}" y="${n.y + 400}" style="fill:var(--lime)">uses @equeue/contracts · domain · db</text>`;
+    }
+    return `<g class="node" data-n="${n.id}" tabindex="0" role="button" aria-label="${esc(n.t)}">${inner}</g>`;
+  }).join("");
+  document.querySelectorAll(".node").forEach((g) => {
+    const pick = () => selectNode(g.dataset.n);
+    g.addEventListener("click", pick);
+    g.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pick(); } });
+  });
+  $("#protocols").innerHTML = PROTOCOLS.map(([h, c, p]) => `<div class="card"><h4><span class="tag ${c}">proto</span>${esc(h)}</h4><p>${fmt(p)}</p></div>`).join("");
+  selectNode("api");
+}
+function selectNode(id) {
+  document.querySelectorAll(".node").forEach((g) => g.classList.toggle("sel", g.dataset.n === id));
+  EDGES.forEach((e, i) => {
+    const hot = e.a === id || e.b === id;
+    document.querySelectorAll(`[data-e="${i}"]`).forEach((el) => {
+      el.classList.toggle("hot", hot);
+      if (el.tagName === "path" && !el.classList.contains("flow")) el.setAttribute("marker-end", hot ? "url(#ahh)" : "url(#ah)");
+    });
+  });
+  const info = NODE_INFO[id];
+  const touching = ENDPOINTS.filter((e) => (e.touches || []).includes(id));
+  $("#nodeInfo").innerHTML = `<div class="fade"><div class="eyebrow">Selected</div><h3 style="margin-top:6px">${esc(info.h)}</h3>
+    <p class="muted" style="margin:8px 0 0">${fmt(info.d)}</p><ul>${info.li.map((l) => `<li>${fmt(l)}</li>`).join("")}</ul>
+    ${touching.length ? `<div class="d-sub" style="margin-top:14px">Endpoints that touch it (${touching.length})</div><div class="chiprow">${touching.map((e) => `<button class="chip" data-go="${e.id}"><span class="m m-${e.m}" style="min-width:0;padding:1px 4px;font-size:9.5px">${e.m}</span>${esc(e.path)}</button>`).join("")}</div>` : ""}</div>`;
+  $("#nodeInfo").querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => goEndpoint(b.dataset.go)));
+}
+
+/* ---------------- ENDPOINTS ---------------- */
+const MODS = { system: "System", auth: "Auth (OTP)", me: "Me", host: "Host: events", console: "Host: console", visitor: "Visitor: discover", bookings: "Bookings", live: "Live (SSE)", notify: "Notify me" };
+const ENDPOINTS = [
+  { id: "health", m: "GET", path: "/health", mod: "system", slice: "F0", auth: "Public", proto: "REST", st: "contract",
+    sum: "Liveness: the process is up. Never touches Postgres or Redis, so a slow database cannot get a healthy process restarted. Built in F0.",
+    req: "—", res: "200 Health { status: 'ok' }", touches: [],
+    steps: [["api", "Answer straight away"]], err: [], src: "contracts/health.ts · apps/api/src/health" },
+  { id: "ready", m: "GET", path: "/ready", mod: "system", slice: "F0", auth: "Public", proto: "REST", st: "contract",
+    sum: "Readiness: pings Postgres and Redis at the same time; each probe gives up after 1.5 s. Built in F0.",
+    req: "—", res: "200 Readiness { status: 'ok', postgres: 'up', redis: 'up' }", touches: ["pg", "redis"],
+    steps: [["pg", "`select 1` through the pool"], ["redis", "`PING`"], ["api", "Either down or slow → 503 with the same body, naming which one"]],
+    err: [["(body: status degraded)", 503, "Postgres or Redis does not answer within 1.5 s"]], src: "contracts/health.ts · apps/api/src/health" },
+
+  { id: "otp-send", m: "POST", path: "/auth/otp/send", mod: "auth", slice: "F1", auth: "Public", proto: "REST", st: "planned", flow: "otp",
+    sum: "Send a 6-digit code to a phone. Codes live 5 minutes, allow 5 tries, and can be resent after 30 seconds.",
+    req: "{ phone }   // schema to add in contracts/auth.ts", res: "202 { resendAfterSec: 30 }", touches: ["redis", "sms"],
+    steps: [["api", "Normalise the phone number (E.164)"], ["redis", "`INCR rl:{phone}` and `rl:{ip}` with EXPIRE; over the limit → 429"], ["redis", "Resend gate: an `otp:{phone}` younger than 30 s → 429"], ["domain", "Generate 6 digits and hash them. Never log the code or the full phone"], ["redis", "`HSET otp:{phone} hash tries=0` · `EXPIRE 300`"], ["ext", "`SmsProvider.send()`: console in dev, vendor TBD"]],
+    err: [["INVALID_PHONE", 400, "Cannot normalise"], ["RATE_LIMITED", 429, "Phone or IP over the limit"], ["RESEND_TOO_SOON", 429, "Less than 30 s since the last code"]], src: "skill auth-otp · README Rules for fairness" },
+  { id: "otp-verify", m: "POST", path: "/auth/otp/verify", mod: "auth", slice: "F1", auth: "Public", proto: "REST", st: "planned", flow: "otp",
+    sum: "Check the code, create or find the user, and start a session in httpOnly cookies.",
+    req: "{ phone, code }", res: "200 Me + Set-Cookie: session (JWT), refresh", touches: ["redis", "pg"],
+    steps: [["redis", "`HGETALL otp:{phone}`; missing → expired"], ["redis", "`HINCRBY tries 1`; 5 or more → locked"], ["api", "Compare hashes in constant time"], ["pg", "Upsert `users` by phone, set `verified_at`"], ["redis", "`DEL otp:{phone}`"], ["api", "Sign JWT + refresh; httpOnly, secure, sameSite cookies"]],
+    err: [["OTP_EXPIRED", 401, "No code stored (TTL passed)"], ["OTP_INVALID", 401, "Wrong code"], ["OTP_TOO_MANY_TRIES", 429, "5 wrong tries"]], src: "skill auth-otp" },
+  { id: "refresh", m: "POST", path: "/auth/refresh", mod: "auth", slice: "F1", auth: "Refresh cookie", proto: "REST", st: "proposed",
+    sum: "Swap a refresh cookie for a new session cookie. The skill says 'JWT … plus refresh' but names no route.",
+    req: "— (refresh cookie)", res: "204 + Set-Cookie", touches: [],
+    steps: [["api", "Verify the refresh token, rotate it, issue a new JWT"]], err: [["UNAUTHENTICATED", 401, "Missing or expired refresh"]], src: "gap · skill auth-otp" },
+  { id: "logout", m: "POST", path: "/auth/logout", mod: "auth", slice: "F1", auth: "Signed in", proto: "REST", st: "proposed",
+    sum: "Clear the cookies and revoke the refresh token. Not named in the plan.", req: "—", res: "204", touches: [],
+    steps: [["api", "Clear cookies; revoke the refresh token (store TBD)"]], err: [], src: "gap" },
+
+  { id: "me", m: "GET", path: "/me", mod: "me", slice: "F1", auth: "Signed in", proto: "REST", st: "contract",
+    sum: "The signed-in user. Every verified user can also host; there is no separate host sign-up.",
+    req: "—", res: "Me { id, name, phoneVerified }", touches: ["pg"],
+    steps: [["api", "JWT guard puts the user id on the request"], ["pg", "`SELECT` from users by id"]],
+    err: [["UNAUTHENTICATED", 401, "No or invalid session"]], src: "contracts/users.ts" },
+  { id: "me-stats", m: "GET", path: "/me/stats", mod: "me", slice: "F7", auth: "Signed in", proto: "REST", st: "proposed",
+    sum: "Profile numbers for screen F (bookings made, served, events hosted). F7 names 'profile stats' but no route or shape exists.",
+    req: "—", res: "TBD", touches: ["pg"], steps: [["pg", "Aggregates over bookings and events by user"]], err: [], src: "gap · web-ui-plan F7" },
+
+  { id: "create", m: "POST", path: "/events", mod: "host", slice: "F2", auth: "Signed in", proto: "REST", st: "contract", flow: "create",
+    sum: "Create an event. A draft stays hidden; a published one is either open now or 'Saved' (scheduled) for later.",
+    req: "CreateEventRequest { name, startsAt, place, lat?, lng?, minPerPerson?, maxPartySize, description?, intent, queueOpens, queueOpensAt? }", res: "201 EventSummary (with code)", touches: ["pg", "redis"],
+    steps: [["api", "zod `CreateEventRequestSchema`; `startsAt` must be in the future by the API clock"], ["domain", "`initialEventStatus({ intent, queueOpens })` → draft | scheduled | open"], ["domain", "`generateEventCode()`: no 0/O or 1/I"], ["pg", "`INSERT events`; on a `code` UNIQUE clash, generate again"], ["redis", "If open: `HSET stats:{id} status=open avg_min=minPerPerson samples=0`"]],
+    err: [["VALIDATION_FAILED", 400, "Schema or refine rule failed (lat without lng, queue opens after start…)"], ["STARTS_IN_PAST", 400, "startsAt not in the future"]], src: "contracts/events.ts · domain" },
+  { id: "update", m: "PUT", path: "/events/:id", mod: "host", slice: "F2", auth: "Host (owner)", proto: "REST", st: "contract",
+    sum: "Finish or change a draft. Only drafts can be edited. Same rules as create; intent=publish moves it on.",
+    req: "UpdateEventRequest (= CreateEventRequest)", res: "HostEvent", touches: ["pg", "redis"],
+    steps: [["pg", "Load the event; owner check; status must be `draft`"], ["api", "Same zod checks as create"], ["domain", "`initialEventStatus()` for the new status"], ["pg", "`UPDATE events … WHERE id = $1 AND status = 'draft'`"], ["redis", "If now open: seed `stats:{id}`"]],
+    err: [["NOT_OWNER", 403, "Someone else's event"], ["NOT_A_DRAFT", 409, "Only drafts are editable"]], src: "architecture lifecycle · contracts" },
+  { id: "my-events", m: "GET", path: "/me/events", mod: "host", slice: "F2", auth: "Signed in", proto: "REST", st: "contract",
+    sum: "The host's own events for the home tabs (drafts included).", req: "—", res: "EventList", touches: ["pg", "redis"],
+    steps: [["pg", "`SELECT events WHERE host_id = $me ORDER BY starts_at`"], ["redis", "Pipeline `ZCARD queue:{id}` + `HGET stats:{id} avg_min` → inQueue, estWaitMinutes"]],
+    err: [], src: "architecture · contracts EventList" },
+  { id: "host-event", m: "GET", path: "/me/events/:id", mod: "host", slice: "F2", auth: "Host (owner)", proto: "REST", st: "contract",
+    sum: "Everything the host console shows: the form's details and, once the queue is open, the queue itself.",
+    req: "—", res: "HostEvent { …EventSummary, lat?, lng?, description?, minPerPerson?, queue: HostQueueEntry[] }", touches: ["pg", "redis"],
+    steps: [["pg", "Event + owner check"], ["redis", "`ZRANGE queue:{id} 0 -1` + `HGETALL party:{id}`"], ["pg", "Names and booking ids for those users (join bookings ↔ users)"], ["api", "position = index + 1"]],
+    err: [["NOT_OWNER", 403, ""], ["EVENT_NOT_FOUND", 404, ""]], note: "The whole queue in one response does not scale to 10K parties; see the gaps section.", src: "contracts HostEventSchema" },
+
+  { id: "open-queue", m: "POST", path: "/events/:id/open-queue", mod: "console", slice: "F5", auth: "Host (owner)", proto: "REST", st: "contract", flow: "openq",
+    sum: "Saved → Queued. People can join from now on, and everyone who tapped Notify me is told.",
+    req: "—", res: "HostEvent", touches: ["pg", "redis", "sqs"],
+    steps: [["domain", "`nextEventStatus('scheduled', 'openQueue')` → open, or null → 409"], ["pg", "`UPDATE events SET status='open' WHERE id AND status='scheduled'` (guards double taps)"], ["redis", "`HSET stats:{id} status=open`, seed avg_min · `DEL event:{code}`"], ["sqs", "`notify-queue-open { eventId }`"]],
+    err: [["INVALID_TRANSITION", 409, "Not in scheduled"], ["NOT_OWNER", 403, ""]], src: "architecture lifecycle table" },
+  { id: "start", m: "POST", path: "/events/:id/start", mod: "console", slice: "F5", auth: "Host (owner)", proto: "REST", st: "contract",
+    sum: "Queued → Live. Serving starts; trackers switch from 'place in line' to a countdown with ETA.",
+    req: "—", res: "HostEvent", touches: ["pg", "redis"],
+    steps: [["domain", "`nextEventStatus('open', 'start')` → live"], ["pg", "`UPDATE events SET status='live' WHERE status='open'`"], ["redis", "`HSET stats:{id} status=live` · `DEL event:{code}`"], ["redis", "`PUBLISH live:{id}` so open trackers re-render with ETA"]],
+    err: [["INVALID_TRANSITION", 409, "Not open"]], src: "architecture lifecycle table" },
+  { id: "next", m: "POST", path: "/events/:id/next", mod: "console", slice: "F5", auth: "Host (owner)", proto: "REST", st: "contract", flow: "next",
+    sum: "Serve the first party. Pops the head, updates the pace, and publishes ONE live message.",
+    req: "—", res: "HostEvent", touches: ["redis", "sqs", "pg"],
+    steps: [["redis", "Lua `next.lua`: `ZPOPMIN queue:{id}`, `HGET/HDEL party:{id}`, drop from the user's active set"], ["domain", "Pace: sample = time since last serve, capped at 3× avg; `avg = 0.3·sample + 0.7·avg`"], ["redis", "`HSET stats:{id} avg_min samples head last_at`"], ["redis", "`PUBLISH live:{id}`: one message, never one per user"], ["sqs", "`booking-status { bookingId, status: 'served', at }`"]],
+    err: [["INVALID_TRANSITION", 409, "Event not live"], ["QUEUE_EMPTY", 409, "Nobody waiting"]], src: "architecture · skill queue-engine" },
+  { id: "remove", m: "POST", path: "/events/:id/queue/:bookingId/remove", mod: "console", slice: "F5", auth: "Host (owner)", proto: "REST", st: "contract",
+    sum: "Remove a party who did not show up. Their booking becomes no_show.",
+    req: "—", res: "HostEvent", touches: ["redis", "sqs", "pg"],
+    steps: [["api", "Map bookingId → queue member (see gaps: the member is userId)"], ["redis", "Lua: `ZREM queue`, `HDEL party`, drop from active set"], ["redis", "`PUBLISH live:{id}`"], ["sqs", "`booking-status { status: 'no_show' }`"]],
+    err: [["BOOKING_NOT_IN_QUEUE", 404, "Already served, left or removed"]], src: "architecture lifecycle table" },
+  { id: "pause", m: "POST", path: "/events/:id/pause", mod: "console", slice: "F5", auth: "Host (owner)", proto: "REST", st: "proposed",
+    sum: "Live → paused. README and F5 list pause, but there is no route, contract or domain transition for it.",
+    req: "—", res: "HostEvent", touches: ["pg", "redis"], steps: [["domain", "Add `pause: live → paused` to the lifecycle"], ["redis", "`HSET stats status=paused` · `PUBLISH live:{id}`"], ["pg", "`UPDATE events`"]],
+    err: [["INVALID_TRANSITION", 409, ""]], note: "Decide: are joins accepted while paused? `acceptsJoins()` says no today.", src: "gap · README Host console · F5" },
+  { id: "resume", m: "POST", path: "/events/:id/resume", mod: "console", slice: "F5", auth: "Host (owner)", proto: "REST", st: "proposed",
+    sum: "Paused → live.", req: "—", res: "HostEvent", touches: ["pg", "redis"], steps: [["domain", "`resume: paused → live`"], ["redis", "`HSET stats status=live` · `PUBLISH`"]], err: [], src: "gap" },
+  { id: "close", m: "POST", path: "/events/:id/close", mod: "console", slice: "F5", auth: "Host (owner)", proto: "REST", st: "proposed",
+    sum: "Finish the event. README lists close; the lifecycle has `closed` but no action reaches it.",
+    req: "—", res: "HostEvent", touches: ["pg", "redis", "sqs"],
+    steps: [["domain", "`close: open | live | paused → closed`"], ["pg", "`UPDATE events SET status='closed'`"], ["sqs", "Settle the remaining waiting bookings (no_show? left?) and clear event_notify rows"], ["redis", "Expire `queue/party/seq/stats` after the jobs are done"]],
+    err: [], note: "Decide what happens to people still waiting when the host closes.", src: "gap · README · architecture event_notify" },
+
+  { id: "by-code", m: "GET", path: "/events/by-code/:code", mod: "visitor", slice: "F3", auth: "Signed in", proto: "REST", st: "contract",
+    sum: "The public event page for a code. Never returns a draft. Includes this visitor's Notify me flag and active booking.",
+    req: "code = 6 chars [A-Z0-9]", res: "EventPage { …EventSummary, description?, notify, myBookingId }", touches: ["redis", "pg"],
+    steps: [["domain", "`normalizeEventCode()` + `isEventCode()`"], ["redis", "Rate limit code lookups (`rl:{phone}`, `rl:{ip}`)"], ["redis", "`GET event:{code}`; on a miss read Postgres, `SET EX 300`"], ["redis", "`stats:{id}` (cached 1–2 s) + `ZCARD` → inQueue, estWaitMinutes"], ["pg", "Per-visitor, never cached: event_notify row → notify; active booking → myBookingId"]],
+    err: [["EVENT_NOT_FOUND", 404, "Unknown code, or a draft"], ["RATE_LIMITED", 429, "Code guessing"]], src: "architecture · contracts EventPageSchema" },
+  { id: "search", m: "GET", path: "/events?q=", mod: "visitor", slice: "F7", auth: "Signed in", proto: "REST", st: "contract",
+    sum: "One search box that matches event name and code. An empty query lists open events.",
+    req: "EventSearchQuery { q?: string ≤ 60 }", res: "EventList", touches: ["pg", "redis"],
+    steps: [["pg", "Trigram index on name; exact match on code; keyset paging"], ["redis", "Pipeline inQueue / est wait per row"]],
+    err: [], src: "contracts · owner decision 7 (search)" },
+  { id: "discover", m: "GET", path: "/events/discover", mod: "visitor", slice: "F7", auth: "Signed in", proto: "REST", st: "contract",
+    sum: "Events worth joining for the home screen, each with a reason: trending or nearby.",
+    req: "—", res: "DiscoverList (EventSummary + reason)", touches: ["pg", "redis"],
+    steps: [["pg", "Candidate open/live events"], ["redis", "Rank 'trending' by queue size / growth"], ["api", "'nearby' needs the visitor's location, which the request does not carry"]],
+    err: [], note: "The rules for trending and nearby are not defined yet.", src: "contracts DiscoverEventSchema" },
+
+  { id: "join", m: "POST", path: "/events/:id/bookings", mod: "bookings", slice: "F3", auth: "Signed in", proto: "REST", st: "contract", flow: "join",
+    sum: "Join an open or live queue. Success depends on Redis only; Postgres is written by the worker.",
+    req: "JoinQueueRequest { partySize }", res: "201 BookingSummary { id, status, ahead, aheadAtJoin, etaMinutes, arriveBy, event }", touches: ["redis", "sqs", "pg"],
+    steps: [["redis", "Rate limit booking attempts (`rl:{phone}`, `rl:{ip}`)"], ["redis", "Event from cache (miss → Postgres, cache 5 min)"], ["redis", "Lua `join.lua`: status open|live? already queued? 3 active? party ≤ max? → `INCR seq`, `ZADD NX queue seq userId`, `HSET party` → rank"], ["sqs", "`persist-booking { bookingId, eventId, userId, partySize, seq, joinedAt }`"], ["domain", "ETA only if live and a pace is known; otherwise null"]],
+    err: [["EVENT_NOT_OPEN", 409, "Status not open or live"], ["ALREADY_IN_QUEUE", 409, "One booking per person per event"], ["BOOKING_LIMIT", 409, "Already 3 active bookings"], ["PARTY_TOO_LARGE", 422, "Over the event's maxPartySize"], ["RATE_LIMITED", 429, ""]],
+    note: "The plan sends the persist job 'in parallel' with the Lua join, but the job needs `seq`, which only the script returns. See the gaps section.", src: "architecture Booking flow · skill queue-engine" },
+  { id: "booking", m: "GET", path: "/bookings/:id", mod: "bookings", slice: "F4", auth: "Signed in (owner)", proto: "REST", st: "contract",
+    sum: "One booking with its live numbers. It is also the polling fallback when SSE drops.",
+    req: "—", res: "BookingSummary", touches: ["pg", "redis"],
+    steps: [["pg", "Booking + event, owner check"], ["redis", "If active: `ZRANK` → ahead; party sizes before you"], ["domain", "If live: `wait = ahead × avg_min`, arriveBy"], ["api", "If the worker has not written the row yet, answer from Redis"]],
+    err: [["BOOKING_NOT_FOUND", 404, ""], ["NOT_OWNER", 403, ""]], src: "architecture visitor endpoints" },
+  { id: "my-bookings", m: "GET", path: "/me/bookings?tab=", mod: "bookings", slice: "F6", auth: "Signed in", proto: "REST", st: "contract",
+    sum: "Upcoming = every active booking, past = every finished one. Never cached.",
+    req: "MyBookingsQuery { tab: 'upcoming' | 'past' }", res: "BookingSummary[]", touches: ["pg", "redis"],
+    steps: [["pg", "`WHERE user_id AND status IN (…)`: uses index (user_id, status)"], ["redis", "Upcoming only: pipeline `ZRANK` per booking"]],
+    err: [], src: "contracts MyBookingsQuerySchema" },
+  { id: "leave", m: "POST", path: "/bookings/:id/leave", mod: "bookings", slice: "F6", auth: "Signed in (owner)", proto: "REST", st: "planned", flow: "leave",
+    sum: "The visitor leaves the queue. Their booking becomes 'left' and everyone behind moves up.",
+    req: "—", res: "BookingSummary (status: left), assumed", touches: ["redis", "sqs", "pg"],
+    steps: [["pg", "Owner check; booking must be waiting or called"], ["redis", "Lua: `ZREM queue`, `HDEL party`, drop from active set"], ["redis", "`PUBLISH live:{eventId}`"], ["sqs", "`booking-status { status: 'left' }`"]],
+    err: [["BOOKING_NOT_ACTIVE", 409, "Already finished"]], src: "architecture lifecycle" },
+
+  { id: "live-visitor", m: "SSE", path: "/bookings/:id/live", mod: "live", slice: "F4", auth: "Signed in (owner)", proto: "SSE", st: "proposed", flow: "live",
+    sum: "Live position and ETA for the tracker. The feature is planned (F4, useLiveBooking); the route name is my proposal.",
+    req: "Accept: text/event-stream (cookie auth)", res: "event: snapshot | update { ahead, etaMinutes, arriveBy, status } · :ping every 15 s", touches: ["redis", "pg"],
+    steps: [["pg", "Owner check, load the booking"], ["api", "Register the connection in this instance's map eventId → connections"], ["redis", "This instance's single subscriber listens on `live:{eventId}`"], ["redis", "On each message: pipeline `ZRANK` for its own connections"], ["domain", "Compute the ETA; push only if it changed"]],
+    err: [["NOT_OWNER", 403, ""]], src: "architecture Live updates · F4" },
+  { id: "live-host", m: "SSE", path: "/me/events/:id/live", mod: "live", slice: "F5", auth: "Host (owner)", proto: "SSE", st: "proposed",
+    sum: "Live queue feed for the host console, replacing `TODO(F5)` in apps/web/src/features/host/auto-refresh.tsx.",
+    req: "Accept: text/event-stream", res: "event: queue { inQueue, head, queue page }", touches: ["redis"],
+    steps: [["redis", "Same per-instance subscriber on `live:{eventId}`"], ["api", "Push the first page of the queue on each move"]], err: [], src: "gap · web auto-refresh TODO(F5)" },
+
+  { id: "notify-on", m: "PUT", path: "/events/:id/notify", mod: "notify", slice: "F3", auth: "Signed in", proto: "REST", st: "planned",
+    sum: "Notify me when this queue opens. Allowed only while the event is scheduled.", req: "—", res: "204", touches: ["pg"],
+    steps: [["domain", "`acceptsNotify(status)`: only scheduled"], ["pg", "`INSERT event_notify ON CONFLICT DO NOTHING`"]],
+    err: [["NOT_SCHEDULED", 409, "Queue already open, or closed"]], src: "architecture Notify me · contracts comments" },
+  { id: "notify-off", m: "DELETE", path: "/events/:id/notify", mod: "notify", slice: "F3", auth: "Signed in", proto: "REST", st: "planned",
+    sum: "Stop waiting for this event to open.", req: "—", res: "204", touches: ["pg"], steps: [["pg", "`DELETE FROM event_notify WHERE user_id AND event_id`"]], err: [], src: "architecture" },
+  { id: "my-notify", m: "GET", path: "/me/notify", mod: "notify", slice: "F3", auth: "Signed in", proto: "REST", st: "planned",
+    sum: "Events the visitor is waiting on. Activity shows 'Waiting to open', then 'you can join now'.", req: "—", res: "EventList (assumed)", touches: ["pg", "redis"],
+    steps: [["pg", "`event_notify JOIN events WHERE user_id`"], ["redis", "inQueue for rows that are now open"]], err: [], src: "architecture" },
+];
+
+const SLICES = ["F0", "F1", "F2", "F3", "F4", "F5", "F6", "F7"];
+const ex = { q: "", slice: "all", st: "all", sel: "join" };
+function epText(e) { return [e.m, e.path, e.sum, e.req, e.res, e.auth, ...(e.steps || []).map((s) => s[1]), ...(e.err || []).map((r) => r[0])].join(" ").toLowerCase(); }
+function filtered() {
+  return ENDPOINTS.filter((e) => (ex.slice === "all" || e.slice === ex.slice) && (ex.st === "all" || e.st === ex.st) && (!ex.q || epText(e).includes(ex.q)));
+}
+function renderChips() {
+  $("#sliceChips").innerHTML = ["all", ...SLICES].map((s) => `<button class="chip ${ex.slice === s ? "on" : ""}" data-slice="${s}">${s === "all" ? "All slices" : s}</button>`).join("");
+  $("#stChips").innerHTML = ["all", "contract", "planned", "proposed"].map((s) => `<button class="chip ${ex.st === s ? "on" : ""}" data-st="${s}">${s === "all" ? "Any state" : `<i class="dot st-${s}"></i>${ST_LABEL[s]}`}</button>`).join("");
+  $("#sliceChips").querySelectorAll("button").forEach((b) => b.onclick = () => { ex.slice = b.dataset.slice; renderExplorer(); });
+  $("#stChips").querySelectorAll("button").forEach((b) => b.onclick = () => { ex.st = b.dataset.st; renderExplorer(); });
+}
+function renderExplorer() {
+  renderChips();
+  const list = filtered();
+  let html = "";
+  Object.keys(MODS).forEach((mod) => {
+    const items = list.filter((e) => e.mod === mod);
+    if (!items.length) return;
+    html += `<div class="grp">${MODS[mod]}</div>` + items.map((e) =>
+      `<button class="ep ${e.id === ex.sel ? "on" : ""}" data-id="${e.id}"><span class="m m-${e.m}">${e.m}</span><span class="p">${esc(e.path)}</span><span class="sl">${e.slice}</span><i class="dot st-${e.st}" title="${ST_LABEL[e.st]}"></i></button>`).join("");
+  });
+  $("#eplist").innerHTML = html || `<p class="muted" style="padding:16px">No endpoint matches.</p>`;
+  $("#eplist").querySelectorAll(".ep").forEach((b) => b.onclick = () => { ex.sel = b.dataset.id; renderExplorer(); });
+  if (!list.some((e) => e.id === ex.sel) && list.length) ex.sel = list[0].id;
+  renderDetail(ENDPOINTS.find((e) => e.id === ex.sel));
+}
+function renderDetail(e) {
+  if (!e) { $("#detail").innerHTML = ""; return; }
+  const flow = e.flow ? FLOWS.find((f) => f.id === e.flow) : null;
+  $("#detail").innerHTML = `<div class="fade">
+    <div class="d-head"><span class="m m-${e.m}" style="font-size:13px;padding:5px 10px">${e.m}</span><span class="path">${esc(e.path)}</span></div>
+    <p class="d-sum">${fmt(e.sum)}</p>
+    ${e.st === "proposed" ? `<div class="note prop"><b>Proposed.</b> Not in the plan yet; it fills a gap. Needs your go before the contract is written.</div>` : ""}
+    ${e.st === "planned" ? `<div class="note"><b>Planned, no contract yet.</b> Write the zod schema in <code>packages/contracts</code> first.</div>` : ""}
+    ${e.note ? `<div class="note">${fmt(e.note)}</div>` : ""}
+    <div class="kv">
+      <div><small>Slice</small><span>${e.slice}</span></div>
+      <div><small>Auth</small><span>${esc(e.auth)}</span></div>
+      <div><small>Protocol</small><span>${e.proto === "SSE" ? "SSE · text/event-stream" : "HTTPS · REST/JSON"}</span></div>
+      <div><small>State</small><span><i class="dot st-${e.st}"></i> ${ST_LABEL[e.st]}</span></div>
+    </div>
+    <div class="shape"><div><small>Request</small><pre>${esc(e.req)}</pre></div><div><small>Response</small><pre>${esc(e.res)}</pre></div></div>
+    <div class="d-sub">What happens, in order</div>
+    <ol class="steps">${e.steps.map(([t, s]) => `<li><span class="tag t-${t}">${t === "pg" ? "postgres" : t}</span><span>${fmt(s)}</span></li>`).join("")}</ol>
+    ${e.err.length ? `<div class="d-sub">Errors</div><div style="overflow-x:auto"><table><thead><tr><th>Code</th><th>HTTP</th><th>When</th></tr></thead><tbody>${e.err.map(([c, h, w]) => `<tr><td><code>${c}</code></td><td>${h}</td><td class="muted">${esc(w)}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    ${flow ? `<button class="btn primary" style="margin-top:18px" data-flow="${flow.id}">▶ Play the “${esc(flow.name)}” flow</button>` : ""}
+    <div class="src">Source: ${esc(e.src)}</div></div>`;
+  const fb = $("#detail [data-flow]");
+  if (fb) fb.onclick = () => { selectFlow(fb.dataset.flow); $("#flows").scrollIntoView(); setTimeout(play, 500); };
+}
+function goEndpoint(id) {
+  ex.sel = id; ex.slice = "all"; ex.st = "all"; ex.q = ""; $("#q").value = "";
+  renderExplorer(); $("#endpoints").scrollIntoView();
+}
+$("#q").addEventListener("input", (ev) => { ex.q = ev.target.value.trim().toLowerCase(); renderExplorer(); });
+
+/* ---------------- FLOWS (sequence diagrams) ---------------- */
+const LANES = {
+  C: ["Client", "var(--c-client)"], H: ["Host app", "var(--c-client)"], A: ["API", "var(--c-api)"], R: ["Redis", "var(--c-redis)"],
+  Q: ["SQS", "var(--c-sqs)"], W: ["Worker", "var(--c-worker)"], P: ["Postgres", "var(--c-pg)"], X: ["SMS provider", "var(--c-ext)"],
+  N: ["Push / SMS", "var(--c-ext)"], S: ["Scheduler", "var(--c-ext)"],
+};
+// step: [from, to, label, note, isReply]
+const FLOWS = [
+  { id: "otp", name: "OTP sign-in", slice: "F1", lanes: ["C", "A", "R", "P", "X"], steps: [
+    ["C", "A", "POST /auth/otp/send { phone }", "Normalise to E.164 before any key is built."],
+    ["A", "R", "INCR rl:{phone}, rl:{ip}", "Over the limit → 429 RATE_LIMITED. Limits for the IP are TBD."],
+    ["A", "R", "resend gate: otp:{phone} < 30 s?", "Too soon → 429 RESEND_TOO_SOON."],
+    ["A", "A", "6 digits → hash", "Only the hash is stored. Never log the code or the full phone."],
+    ["A", "R", "HSET otp:{phone} hash tries=0 EX 300", "5-minute TTL, 5 tries."],
+    ["A", "X", "SmsProvider.send()", "Console implementation in dev; vendor TBD."],
+    ["A", "C", "202 { resendAfterSec: 30 }", "", 1],
+    ["C", "A", "POST /auth/otp/verify { phone, code }", ""],
+    ["A", "R", "HGETALL + HINCRBY tries", "Missing → OTP_EXPIRED. 5 or more tries → locked."],
+    ["A", "A", "constant-time compare", "Avoids timing leaks."],
+    ["A", "P", "upsert users (phone) · verified_at", "Same user if the phone signed in before."],
+    ["A", "R", "DEL otp:{phone}", "A code works once."],
+    ["A", "C", "200 Me + Set-Cookie (JWT, refresh)", "httpOnly, secure, sameSite.", 1],
+  ]},
+  { id: "create", name: "Create event", slice: "F2", lanes: ["H", "A", "P", "R"], steps: [
+    ["H", "A", "POST /events CreateEventRequest", "Drafts, Saved (scheduled) or open now."],
+    ["A", "A", "zod + startsAt > now", "Checked against the API clock, not the client's."],
+    ["A", "A", "initialEventStatus() · generateEventCode()", "@equeue/domain: no ambiguous characters in codes."],
+    ["A", "P", "INSERT events", "On a code UNIQUE clash: generate a new code and retry."],
+    ["P", "A", "row", "", 1],
+    ["A", "R", "HSET stats:{id} status=open avg_min", "Only when the queue opens now."],
+    ["A", "H", "201 EventSummary (code)", "The host screen shows the code and QR.", 1],
+  ]},
+  { id: "join", name: "Join queue (booking)", slice: "F3", lanes: ["C", "A", "R", "Q", "W", "P"], steps: [
+    ["C", "A", "POST /events/:id/bookings { partySize }", "JWT cookie identifies the user."],
+    ["A", "R", "rate limit rl:{phone} / rl:{ip}", ""],
+    ["A", "R", "GET event cache", "Miss → Postgres, then cache 5 min."],
+    ["A", "R", "EVALSHA join.lua", "Atomic: status open|live · not already queued · fewer than 3 active · party ≤ max · INCR seq · ZADD NX · HSET party."],
+    ["R", "A", "rank, seq", "Or an error code (EVENT_NOT_OPEN, ALREADY_IN_QUEUE, BOOKING_LIMIT…).", 1],
+    ["A", "Q", "SendMessage persist-booking", "{ bookingId, eventId, userId, partySize, seq, joinedAt }. Sent once seq is known (see gaps)."],
+    ["A", "C", "201 BookingSummary { ahead: rank }", "The user's success depends on Redis only.", 1],
+    ["Q", "W", "batch of messages", "Lambda event source mapping."],
+    ["W", "P", "INSERT bookings ON CONFLICT DO NOTHING", "Batch insert. Also deletes this user's event_notify row for the event."],
+    ["W", "Q", "partial batch failures", "Failed items retry, then go to the DLQ.", 1],
+  ]},
+  { id: "live", name: "Live tracker (SSE)", slice: "F4", lanes: ["C", "A", "R", "P"], steps: [
+    ["C", "A", "GET /bookings/:id/live (EventSource)", "Proposed route. The cookie authenticates."],
+    ["A", "P", "load booking · owner check", "Falls back to Redis if the worker has not written it yet."],
+    ["A", "A", "register connection under eventId", "Each API instance keeps only its own users."],
+    ["A", "R", "SUBSCRIBE live:{eventId}", "One subscriber per instance, shared by all its connections."],
+    ["A", "C", "event: snapshot", "{ ahead, etaMinutes, arriveBy, status }", 1],
+    ["R", "A", "message on live:{eventId}", "Someone was served, left or removed.", 1],
+    ["A", "R", "pipeline ZRANK for own connections", "Plus party sizes before each user."],
+    ["A", "A", "ETA = ahead × avg_min", "Only while live and a pace is known."],
+    ["A", "C", "event: update (only if changed)", ":ping heartbeat every 15 s keeps proxies open.", 1],
+    ["C", "C", "drop → reconnect, else poll", "useLiveBooking falls back to GET /bookings/:id."],
+  ]},
+  { id: "next", name: "Host: serve next", slice: "F5", lanes: ["H", "A", "R", "Q", "W", "P"], steps: [
+    ["H", "A", "POST /events/:id/next", ""],
+    ["A", "P", "owner check · status live", "Else 409 INVALID_TRANSITION."],
+    ["A", "R", "EVALSHA next.lua", "ZPOPMIN queue · HDEL party · drop active · pace sample (capped 3× avg) · avg = 0.3·s + 0.7·avg · HSET stats."],
+    ["R", "A", "served user, new head", "", 1],
+    ["A", "R", "PUBLISH live:{eventId}", "ONE message. Every instance recomputes its own users."],
+    ["A", "Q", "booking-status served", "Log predicted vs actual wait (future AI data)."],
+    ["A", "H", "200 HostEvent", "", 1],
+    ["Q", "W", "batch", ""],
+    ["W", "P", "UPDATE bookings SET status='served'", "WHERE status IN (waiting, called): safe to deliver twice."],
+  ]},
+  { id: "openq", name: "Open queue + notify", slice: "F5", lanes: ["H", "A", "P", "R", "Q", "W", "N"], steps: [
+    ["H", "A", "POST /events/:id/open-queue", ""],
+    ["A", "A", "nextEventStatus(scheduled, openQueue)", "null → 409."],
+    ["A", "P", "UPDATE status='open' WHERE status='scheduled'", "The WHERE guards against a double tap."],
+    ["A", "R", "HSET stats status=open · DEL event:{code}", "Visitors see 'Join' on their next read."],
+    ["A", "Q", "notify-queue-open { eventId }", ""],
+    ["A", "H", "200 HostEvent", "", 1],
+    ["Q", "W", "job", ""],
+    ["W", "P", "SELECT event_notify (keyset pages)", "Rows stay until the visitor joins or the event closes."],
+    ["W", "N", "'Queue is open, join now'", "Channel TBD: push or SMS."],
+  ]},
+  { id: "leave", name: "Leave queue", slice: "F6", lanes: ["C", "A", "R", "Q", "W", "P"], steps: [
+    ["C", "A", "POST /bookings/:id/leave", ""],
+    ["A", "P", "owner check · booking active", ""],
+    ["A", "R", "leave.lua: ZREM · HDEL party · drop active", "Atomic; everyone behind moves up one."],
+    ["A", "R", "PUBLISH live:{eventId}", "Trackers behind this user update."],
+    ["A", "Q", "booking-status left", ""],
+    ["A", "C", "200 BookingSummary (left)", "", 1],
+    ["Q", "W", "batch", ""],
+    ["W", "P", "UPDATE status='left'", ""],
+  ]},
+  { id: "recover", name: "Reconcile / Redis rebuild", slice: "Hardening", lanes: ["S", "W", "R", "P"], steps: [
+    ["S", "W", "cron: reconcile", "Proposed: EventBridge every few minutes."],
+    ["W", "P", "open/live events · COUNT bookings (waiting, called)", ""],
+    ["W", "R", "ZCARD queue:{id}", ""],
+    ["W", "W", "missing key or count mismatch?", "Report the drift; rebuild if the key is gone."],
+    ["W", "P", "SELECT … ORDER BY seq (keyset)", ""],
+    ["W", "R", "ZADD queue · HSET party · SET seq = max", "Same order as before: seq is stored in Postgres."],
+    ["W", "R", "PUBLISH live:{eventId}", "Trackers refresh from the rebuilt queue."],
+  ]},
+];
+let cur = { flow: FLOWS[0], step: -1, timer: null };
+function selectFlow(id) {
+  stop();
+  cur.flow = FLOWS.find((f) => f.id === id); cur.step = -1;
+  $("#flowTabs").innerHTML = FLOWS.map((f) => `<button class="chip ${f.id === id ? "on" : ""}" data-f="${f.id}">${esc(f.name)}</button>`).join("");
+  $("#flowTabs").querySelectorAll("button").forEach((b) => b.onclick = () => selectFlow(b.dataset.f));
+  renderSeq();
+}
+function renderSeq() {
+  const f = cur.flow, n = f.lanes.length, col = (k) => f.lanes.indexOf(k);
+  const pct = (i) => ((i + 0.5) / n) * 100;
+  let html = `<div class="lanes" style="grid-template-columns:repeat(${n},1fr)">${f.lanes.map((l) => `<div class="lane-h"><span style="color:${LANES[l][1]}">${LANES[l][0]}</span></div>`).join("")}</div>`;
+  html += f.lanes.map((l, i) => `<div class="lifeline" style="left:${pct(i)}%"></div>`).join("");
+  f.steps.forEach(([a, b, label, , ret], i) => {
+    const ia = col(a), ib = col(b), color = LANES[a][1];
+    let body;
+    if (ia === ib) body = `<div class="self" style="left:${pct(ia)}%;color:${color}"><i>${esc(label)}</i></div>`;
+    else {
+      const lo = Math.min(ia, ib), hi = Math.max(ia, ib);
+      body = `<div class="arrow ${ret ? "ret" : ""} ${ib < ia ? "rev" : ""}" style="left:${pct(lo)}%;width:${pct(hi) - pct(lo)}%;color:${color}"><span class="pkt"></span></div>
+              <div class="alabel" style="left:${(pct(lo) + pct(hi)) / 2}%" title="${esc(label)}">${esc(label)}</div>`;
+    }
+    html += `<div class="row" data-i="${i}"><span class="num">${i + 1}</span>${body}</div>`;
+  });
+  $("#seq").innerHTML = html;
+  $("#seq").querySelectorAll(".row").forEach((r) => r.onclick = () => { stop(); show(+r.dataset.i); });
+  $("#stepList").innerHTML = f.steps.map(([a, b, l]) => `<li>${esc(LANES[a][0])} → ${esc(LANES[b][0])}: ${esc(l)}</li>`).join("");
+  $("#stepList").querySelectorAll("li").forEach((li, i) => li.onclick = () => { stop(); show(i); });
+  $("#flowMeta").textContent = `${f.steps.length} steps · slice ${f.slice}`;
+  show(-1);
+}
+function show(i) {
+  const f = cur.flow; cur.step = i;
+  document.querySelectorAll("#seq .row").forEach((r, k) => {
+    r.classList.toggle("dim", i >= 0 && k > i);
+    r.classList.remove("cur");
+    if (k === i) { void r.offsetWidth; r.classList.add("cur"); }
+  });
+  document.querySelectorAll("#stepList li").forEach((li, k) => li.classList.toggle("on", k === i));
+  if (i < 0) {
+    $("#now").innerHTML = `<div class="step-k">${esc(f.name.toUpperCase())}</div><h3 style="margin-top:6px">Overview</h3><p>All ${f.steps.length} steps shown. Press Play to walk through them one at a time, or click any step.</p>`;
+  } else {
+    const [a, b, l, note] = f.steps[i];
+    $("#now").innerHTML = `<div class="step-k">STEP ${i + 1} / ${f.steps.length} · ${esc(LANES[a][0])} → ${esc(LANES[b][0])}</div><h3 style="margin-top:6px;font-family:var(--mono);font-size:15px">${esc(l)}</h3><p>${fmt(note || "")}</p>`;
+  }
+}
+function stop() { clearInterval(cur.timer); cur.timer = null; $("#play").textContent = "▶ Play"; }
+function play() {
+  if (cur.timer) { stop(); return; }
+  $("#play").textContent = "❚❚ Pause";
+  if (cur.step >= cur.flow.steps.length - 1) cur.step = -1;
+  show(cur.step + 1);
+  cur.timer = setInterval(() => {
+    if (cur.step >= cur.flow.steps.length - 1) { stop(); return; }
+    show(cur.step + 1);
+  }, 1500);
+}
+$("#play").onclick = play;
+$("#next").onclick = () => { stop(); show(Math.min(cur.step + 1, cur.flow.steps.length - 1)); };
+$("#prev").onclick = () => { stop(); show(Math.max(cur.step - 1, 0)); };
+$("#reset").onclick = () => { stop(); show(-1); };
+
+/* ---------------- LIFECYCLE ---------------- */
+const STATES = [
+  ["draft", "Draft", "hidden"], ["scheduled", "Saved", "Notify me"], ["open", "Queued", "join · #N"], ["live", "Live", "join · ETA"], ["closed", "Finished", "history"],
+];
+const CONNS = [["PUT /events/:id", "publish (later)"], ["POST …/open-queue", "openQueue"], ["POST …/start", "start"], ["POST …/close", "proposed", 1]];
+function renderLife() {
+  let h = "";
+  STATES.forEach(([k, label, sub], i) => {
+    h += `<div class="st ${k === "open" || k === "live" ? "join" : ""}"><b>${k}</b><small>${label} · ${sub}</small></div>`;
+    if (i < CONNS.length) { const [r, a, p] = CONNS[i]; h += `<div class="conn ${p ? "prop" : ""}"><code>${esc(r)}</code><div class="ln"></div><small class="muted">${esc(a)}</small></div>`; }
+  });
+  $("#life").innerHTML = h;
+  const rows = [
+    ["draft", "Finish the form (`PUT /events/:id`)", "Nothing: drafts are never public", "—", "—"],
+    ["scheduled", "Open queue (`POST /events/:id/open-queue`)", "Event page says 'Not open yet'; Notify me (`PUT/DELETE /events/:id/notify`)", "—", "no key yet"],
+    ["open", "Start event (`POST /events/:id/start`); queue read-only", "Join (`POST /events/:id/bookings`)", "Place in line (#N) + start time, no ETA", "status=open"],
+    ["live", "Serve next, remove a party", "Join", "People ahead counts down; ETA once the pace is known", "status=live"],
+    ["paused", "Resume (proposed)", "Joins? Decide", "Frozen countdown", "status=paused"],
+    ["closed", "—", "Event page says finished", "History: Served / No-show / Left", "keys expire"],
+  ];
+  $("#lifeTable").innerHTML = `<thead><tr><th>Status</th><th>Host does</th><th>Visitor sees / can do</th><th>Booking card</th><th>stats:{id}</th></tr></thead><tbody>${rows.map((r) => `<tr><td><code>${r[0]}</code></td>${r.slice(1).map((c) => `<td class="muted">${fmt(c)}</td>`).join("")}</tr>`).join("")}</tbody>`;
+}
+
+/* ---------------- DATA ---------------- */
+const REDIS = [
+  ["queue:{eventId}", "ZSET", "—", "member userId, score seq; rank 0 = next up", "join / next / leave / remove (Lua)"],
+  ["seq:{eventId}", "counter", "—", "strict ordering, no ties", "join.lua · rebuild"],
+  ["party:{eventId}", "HASH", "—", "userId → group size (for ETA)", "join / next / leave"],
+  ["stats:{eventId}", "HASH", "—", "avg_min, samples, head, status", "lifecycle steps · next.lua"],
+  ["event:{code}", "JSON", "5 min", "event cache for the event page", "by-code · join; DEL on status change"],
+  ["live:{eventId}", "PUB/SUB", "—", "one message per queue move", "next / leave / remove / start"],
+  ["otp:{phone}", "HASH", "5 min", "code hash, tries", "otp send / verify"],
+  ["rl:{phone} · rl:{ip}", "counter", "window", "rate limits", "otp, code lookup, booking"],
+  ["active:{userId}", "SET", "—", "eventIds with an active booking: lets join.lua enforce 'max 3' atomically", "join / next / leave / remove", 1],
+  ["bk:{eventId}", "HASH", "—", "bookingId → userId, so remove and SSE can find the queue member", "join / remove", 1],
+  ["event:id:{id}", "JSON", "5 min", "event cache by id: the join route takes :id, the cache is keyed by code", "join", 1],
+];
+const PG = [
+  ["users", "F1", ["id uuid PK", "name", "phone UNIQUE", "verified_at", "role"], []],
+  ["events", "F2", ["id uuid PK", "host_id → users", "code UNIQUE", "name, place", "lat?, lng? (both or neither)", "starts_at, queue_opens_at?", "status enum(6)", "min_per_person?", "max_party_size", "details jsonb"], ["trigram on name (search)"]],
+  ["bookings", "F3", ["id uuid PK", "event_id → events", "user_id → users", "party_size", "seq bigint", "status waiting|called|served|no_show|left", "joined_at, called_at, served_at"], ["UNIQUE (event_id, user_id)", "(event_id, seq)", "(user_id, status)"]],
+  ["event_notify", "F3", ["user_id → users", "event_id → events", "created_at"], ["PK (user_id, event_id)"]],
+];
+function renderData() {
+  $("#redisTable").innerHTML = `<thead><tr><th>Key</th><th>Type</th><th>TTL</th><th>Holds</th><th>Written by</th></tr></thead><tbody>${REDIS.map(([k, t, ttl, p, w, prop]) =>
+    `<tr class="${prop ? "prop" : ""}"><td><code>${esc(k)}</code>${prop ? ` <span class="sev d" style="margin-left:4px">proposed</span>` : ""}</td><td class="muted">${t}</td><td class="muted">${ttl}</td><td>${esc(p)}</td><td class="muted">${esc(w)}</td></tr>`).join("")}</tbody>`;
+  $("#pgTables").innerHTML = PG.map(([n, s, cols, ix]) =>
+    `<div class="tbl"><h4>${n}<span class="muted" style="font-size:11px">${s}</span></h4><ul>${cols.map((c) => `<li><b>${esc(c.split(" ")[0])}</b> ${esc(c.split(" ").slice(1).join(" "))}</li>`).join("")}${ix.map((x) => `<li class="ix">⚡ ${esc(x)}</li>`).join("")}</ul></div>`).join("");
+}
+
+/* ---------------- WORKERS ---------------- */
+const JOBS = [
+  ["persist-booking", "SQS", "F3", "planned", "{ bookingId, eventId, userId,\n  partySize, seq, joinedAt }", "Batch `INSERT bookings … ON CONFLICT (event_id, user_id) DO NOTHING`; delete the matching event_notify row. Partial batch failures; DLQ after N tries.", "Peak ~17 writes/s for a 10K rush."],
+  ["booking-status", "SQS", "F5 · F6", "proposed", "{ bookingId, status:\n  served | no_show | left | called,\n  at, predictedWaitMin? }", "`UPDATE bookings SET status … WHERE status IN ('waiting','called')`. If the row is not there yet (persist still queued), fail the item so it retries.", "Also logs predicted vs actual wait for the future AI model."],
+  ["notify-queue-open", "SQS", "F5", "planned", "{ eventId }", "Read event_notify in keyset pages and send 'you can join now'. Rows stay until the visitor joins or the event closes.", "Channel TBD: push or SMS."],
+  ["reconcile", "Schedule", "Hardening", "planned", "{ } (cron)", "For open and live events compare `ZCARD queue` with the Postgres count; rebuild missing queues from bookings ordered by seq, then PUBLISH.", "Also the Redis-loss drill in the hardening phase."],
+  ["no-show sweep", "Schedule", "F5+", "planned", "{ } (cron)", "Listed in the worker-job skill. The rule is undefined: for example, called but not served within X minutes → no_show.", "Needs the 'called' step to exist first."],
+  ["ETA update", "?", "—", "planned", "—", "Listed in the worker-job skill, but the architecture updates the pace inline in call-next. Probably not needed as a job.", "Decide and drop one of the two."],
+];
+function renderJobs() {
+  $("#jobs").innerHTML = JOBS.map(([n, trig, sl, st, payload, does, note]) => `<div class="card job">
+    <div class="top"><h3 style="font-family:var(--mono);font-size:16px">${n}</h3><span><i class="dot st-${st}" title="${ST_LABEL[st]}"></i></span></div>
+    <div class="chiprow"><span class="tag ${trig === "SQS" ? "t-sqs" : "t-ext"}">${trig}</span><span class="chip" style="padding:1px 8px">${sl}</span></div>
+    <pre>${esc(payload)}</pre><p>${fmt(does)}</p><p style="color:var(--lime-soft);opacity:.8">${fmt(note)}</p></div>`).join("");
+}
+
+/* ---------------- ROADMAP ---------------- */
+const ROAD = [
+  ["F0", "Backend skeleton", "Nest boots, health check, docker Postgres + Redis, Drizzle schema + first migration, RedisService, config module.", "add-api-endpoint · db-migration", "Drizzle + pg already in packages/db; ioredis in api."],
+  ["F1", "OTP login + session", "Send / verify, JWT cookie + refresh, route guard, SmsProvider interface (console in dev), rate limits.", "auth-otp", "New deps to approve: a JWT library, cookie parser."],
+  ["F2", "Create event + My events", "Create, edit draft, host lists, code + QR.", "add-api-endpoint · db-migration", "QR library to pick (web)."],
+  ["F3", "Code lookup + booking", "Event page by code, join Lua script, persist job + worker, Notify me.", "queue-engine · worker-job", "New dep to approve: SQS client (+ LocalStack or an in-memory queue locally)."],
+  ["F4", "Live position + ETA", "SSE route, per-instance subscriber, ETA rules in domain, useLiveBooking.", "queue-engine", "Load-test SSE fan-out early."],
+  ["F5", "Host console", "Open queue, start, serve next, remove, (pause, resume, close), status jobs, notify job, host live feed.", "queue-engine · worker-job", "Lifecycle gaps must be settled first."],
+  ["F6", "My bookings + leave", "Upcoming / past tabs, leave, Your turn.", "add-api-endpoint", ""],
+  ["F7", "Profile + search", "Search (trigram), discover, profile stats.", "add-api-endpoint", "Stats route and discover rules are undefined."],
+];
+function renderRoad() {
+  $("#road").innerHTML = ROAD.map(([k, t, d, sk, n]) => {
+    const eps = ENDPOINTS.filter((e) => e.slice === k);
+    return `<div class="card slice"><span class="k">${k}</span><h3>${esc(t)}</h3><p>${esc(d)}</p>
+      <div class="eps">${eps.map((e) => `<span><span class="m m-${e.m}">${e.m}</span>${esc(e.path)} <i class="dot st-${e.st}"></i></span>`).join("")}</div>
+      <p style="font-size:12.5px"><span class="tag t-domain">skills</span> ${esc(sk)}</p>${n ? `<p style="font-size:12.5px;color:var(--put)">${esc(n)}</p>` : ""}
+      ${eps.length ? `<button class="btn" data-slice="${k}">Explore ${eps.length} endpoint${eps.length > 1 ? "s" : ""} →</button>` : ""}</div>`;
+  }).join("") + `<div class="card slice"><span class="k">H</span><h3>Hardening</h3><p>10K-user load test, Redis-loss rebuild drill, alarms, deploy (GitHub Actions: lint, test, build, migrate, deploy).</p><p style="font-size:12.5px"><span class="tag t-domain">skills</span> write-tests · worker-job</p></div>`;
+  $("#road").querySelectorAll("[data-slice]").forEach((b) => b.onclick = () => { ex.slice = b.dataset.slice; ex.st = "all"; ex.q = ""; $("#q").value = ""; ex.sel = ENDPOINTS.find((e) => e.slice === ex.slice).id; renderExplorer(); $("#endpoints").scrollIntoView(); });
+}
+
+/* ---------------- GAPS ---------------- */
+// [severity b|s|d, before, title, finding, suggestion, source]
+const GAPS = [
+  ["b", "F3", "The persist job needs seq, but is sent 'in parallel' with the join", "Booking flow step 3 runs the Lua join and the SQS send in parallel, yet `bookings.seq` comes from `INCR seq` inside the script. A job sent before the script also persists bookings the script then refuses.", "Run the Lua join first (about 1 ms), then send the job with seq. Success still depends only on Redis.", "architecture Booking flow"],
+  ["b", "F3", "The booking id exists before its Postgres row", "Join answers with `BookingSummary.id`, but the worker writes the row later. `GET /bookings/:id` and the SSE route can arrive first.", "The API generates the uuid (v7 keeps time order) and puts it in the job. Reads fall back to Redis until the row lands.", "contracts BookingSummary · architecture"],
+  ["b", "F3", "'Max 3 active bookings' cannot be checked from one event's keys", "The join script only sees `queue:{eventId}`. Counting a user's bookings across events needs a per-user key, and none is in the Redis key table.", "Add `active:{userId}` SET: SADD in join, SREM on served, left and removed, rebuilt with the queues.", "skill queue-engine · Redis keys"],
+  ["b", "F3", "Event cache is keyed by code; the join route takes an id", "Step 2 reads `event:{code}`, but `POST /events/:id/bookings` only has the id.", "Cache by id too (`event:id:{id}`), or put the code in the route. Both caches are dropped on every status change.", "architecture Booking flow"],
+  ["s", "F5", "Queue member is userId, but the host removes by bookingId", "`POST /events/:id/queue/:bookingId/remove` needs bookingId → member, and the booking may not be in Postgres yet.", "Add `bk:{eventId}` HASH bookingId → userId, or make the member the bookingId. The skill says to ask before changing the key contract.", "contracts HostEvent · Redis keys"],
+  ["b", "F5", "Pause, resume, close, skip and 'called' are not designed", "README and F5 list call next, serve, skip, pause and close. Contracts and domain only define openQueue, start, next and remove. No flow ever sets `called`, and nothing reaches `closed`.", "Decide: is 'next' call-then-serve (two steps) or serve-only? Add the routes and transitions to `event-lifecycle.ts` with tests.", "README · web-ui-plan F5 · domain"],
+  ["s", "F4", "The SSE route is not named", "F4 needs a live stream; architecture describes fan-out but no path. The host console has a polling `TODO(F5)`.", "`GET /bookings/:id/live` for visitors, `GET /me/events/:id/live` for hosts. Authenticate with the session cookie.", "architecture Live updates"],
+  ["s", "F1", "No auth contracts yet", "There are no zod schemas for send and verify, no refresh or logout routes, and no cookie names or JWT lifetimes.", "Add `contracts/src/auth.ts` first, then the routes.", "skill auth-otp"],
+  ["s", "F5", "How status changes reach Postgres", "Joins are persisted through SQS. Served, left and no_show updates have no stated path, and they may overtake the insert.", "Use one `booking-status` job type. The UPDATE is guarded by status; a missing row fails the item so it retries.", "architecture · skill worker-job"],
+  ["s", "F3", "Rate-limit numbers for code lookup and booking", "Only the OTP numbers are fixed (5 tries, 30 s resend). Lookups and bookings have the keys but no limits.", "Choose per-phone and per-IP windows, keep them in one config, test them in e2e.", "README Rules"],
+  ["s", "F5", "The host queue response does not scale", "`HostEvent.queue` returns the whole queue. At 10K parties that is a large payload and a large ZRANGE on every action.", "Return the first N plus a count; page with the keyset cursor `seq`.", "contracts HostEvent · scale notes"],
+  ["d", "F7", "Discover and profile stats are undefined", "Nobody has defined what 'trending' or 'nearby' means, and nearby needs the visitor's location. F7's 'profile stats' has no route or shape.", "Define the rules, and add `lat`/`lng` to the discover query only if nearby stays.", "contracts Discover · web-ui-plan F7"],
+  ["d", "Each slice", "New dependencies need your approval", "Likely needed: a JWT library and cookie parser (F1), an SQS client and LocalStack (F3), a QR library (F2), and the SMS vendor SDK. apps/worker also lacks `@equeue/contracts` for job payloads.", "Approve them slice by slice, as each one comes up.", "CLAUDE.md rules · apps/*/package.json"],
+  ["d", "—", "Open items from the README", "SMS provider, Redis hosting, notify channel (push or SMS), production regions, and whether the scheduler is EventBridge.", "These do not block F0–F2: dev uses a console SMS provider and Redis from docker.", "README Open items"],
+];
+function renderGaps() {
+  const lab = { b: "blocker", s: "settle in slice", d: "decision" };
+  $("#gapList").innerHTML = GAPS.map(([s, before, t, f, sug, src]) => `<div class="card gap ${s}">
+    <div class="top"><span class="sev ${s}">${lab[s]}</span><span class="chip" style="padding:1px 8px">before ${esc(before)}</span></div>
+    <h3>${esc(t)}</h3><p>${fmt(f)}</p><p><b>Suggest:</b> ${fmt(sug)}</p><p style="font-size:12px">Source: ${esc(src)}</p></div>`).join("");
+}
+
+/* ---------------- STATS + NAV ---------------- */
+function renderStats() {
+  const c = (st) => ENDPOINTS.filter((e) => e.st === st).length;
+  const items = [[ENDPOINTS.length, "endpoints mapped"], [c("contract"), "with a contract"], [c("planned"), "planned, no contract"], [c("proposed"), "proposed to fill gaps"], [REDIS.length, "Redis keys"], [PG.length, "Postgres tables"], [JOBS.length, "worker jobs"], [GAPS.filter((g) => g[0] === "b").length, "blockers to settle"]];
+  $("#stats").innerHTML = items.map(([n, l]) => `<div class="card stat"><b>${n}</b><span>${l}</span></div>`).join("");
+}
+function spy() {
+  const links = [...document.querySelectorAll("#nav a")];
+  const obs = new IntersectionObserver((entries) => entries.forEach((en) => {
+    if (en.isIntersecting) links.forEach((a) => a.classList.toggle("on", a.getAttribute("href") === "#" + en.target.id));
+  }), { rootMargin: "-40% 0px -55% 0px" });
+  document.querySelectorAll("main section").forEach((s) => obs.observe(s));
+}
+
+renderStats(); drawArch(); selectFlow("join"); renderExplorer(); renderLife(); renderData(); renderJobs(); renderRoad(); renderGaps(); spy();
+</script>
+</body>
+</html>
