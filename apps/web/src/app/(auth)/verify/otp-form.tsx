@@ -1,39 +1,74 @@
 "use client";
 
+import { OTP_LENGTH, OTP_RESEND_SECONDS } from "@equeue/domain";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { OtpInput } from "@/components/ui/otp-input";
+import { sendOtp, verifyOtp } from "@/lib/api/browser";
+import { authErrorMessage } from "@/lib/auth/messages";
+import { withNext } from "@/lib/auth/next-path";
 import { useCountdown } from "@/lib/hooks/use-countdown";
 
-const RESEND_SECONDS = 30;
-
-export function OtpForm({ phone }: { phone: string }) {
+export function OtpForm({ phone, next }: { phone: string; next: string }) {
   const router = useRouter();
   const [code, setCode] = useState("");
   const [verifying, setVerifying] = useState(false);
-  const { seconds, restart } = useCountdown(RESEND_SECONDS);
-  const complete = code.length === 6;
+  const [resending, setResending] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const { seconds, restart } = useCountdown(OTP_RESEND_SECONDS);
+  const complete = code.length === OTP_LENGTH;
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
     if (!complete) return;
     setVerifying(true);
-    // TODO(F1): POST /auth/otp/verify { phone, code }, then store the session. UI only for now.
-    void phone;
-    router.push("/");
+    setFailure(null);
+    try {
+      const me = await verifyOtp(phone, code);
+      // First sign-in: ask for a name before anything else. `replace`, so Back does not return to the code screen.
+      router.replace(me.name ? next : withNext("/welcome", next));
+      router.refresh();
+    } catch (error) {
+      setFailure(authErrorMessage(error));
+      setCode("");
+      setVerifying(false);
+    }
   }
 
-  function resend() {
-    // TODO(F1): POST /auth/otp/send again.
+  async function resend() {
+    setResending(true);
+    setFailure(null);
     setCode("");
-    restart();
+    try {
+      await sendOtp(phone);
+      restart();
+    } catch (error) {
+      setFailure(authErrorMessage(error));
+    } finally {
+      setResending(false);
+    }
   }
 
   return (
     <form onSubmit={submit} className="mt-6 space-y-5">
-      <OtpInput label="6-digit code" value={code} onChange={setCode} autoFocus />
+      <OtpInput
+        label="6-digit code"
+        value={code}
+        onChange={(value) => {
+          setCode(value);
+          setFailure(null);
+        }}
+        invalid={failure !== null}
+        autoFocus
+      />
+
+      {failure && (
+        <p role="alert" className="text-sm text-alert">
+          {failure}
+        </p>
+      )}
 
       <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted" aria-live="polite">
         {seconds > 0 ? (
@@ -44,13 +79,14 @@ export function OtpForm({ phone }: { phone: string }) {
           <button
             type="button"
             onClick={resend}
-            className="min-h-11 font-semibold text-lime underline-offset-4 hover:underline"
+            disabled={resending}
+            className="min-h-11 font-semibold text-lime underline-offset-4 hover:underline disabled:opacity-60"
           >
-            Resend code
+            {resending ? "Sending…" : "Resend code"}
           </button>
         )}
         <span aria-hidden>·</span>
-        <Link href="/login" className="min-h-11 content-center hover:text-text">
+        <Link href={withNext("/login", next)} className="min-h-11 content-center hover:text-text">
           Change number
         </Link>
       </p>

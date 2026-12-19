@@ -14,6 +14,11 @@ const nextConfig: NextConfig = {
       { source: "/create", destination: "/activity?view=hosted", permanent: false },
     ];
   },
+  // Browser calls go to /api/* on this origin and are passed to the API, so its session cookie is first-party
+  // (no CORS, SameSite works). Server components call API_URL directly (src/lib/api/server.ts).
+  async rewrites() {
+    return [{ source: "/api/:path*", destination: `${process.env.API_URL ?? "http://localhost:4000"}/:path*` }];
+  },
   partialPrefetching: true,
   turbopack: {
     rules: {

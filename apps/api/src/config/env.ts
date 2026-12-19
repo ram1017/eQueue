@@ -11,6 +11,17 @@ export const EnvSchema = z.object({
   /** Runtime Postgres URL: Neon's pooled URL in staging and production. */
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+  /** Keys the OTP hashes stored in Redis. 32+ characters: `openssl rand -base64 32`. Replaces JWT_SECRET (sessions, not JWTs). */
+  AUTH_SECRET: z.string().min(32, 'AUTH_SECRET must be at least 32 characters (openssl rand -base64 32)'),
+  /**
+   * Web app origins allowed to sign in and use the session cookie for POST/PUT/DELETE, comma-separated.
+   * Add a LAN address to test on a phone: http://localhost:3000,http://192.168.1.20:3000
+   */
+  WEB_ORIGINS: z
+    .string()
+    .default('http://localhost:3000')
+    .transform((value) => value.split(',').map((origin) => origin.trim()).filter(Boolean))
+    .pipe(z.array(z.url()).min(1)),
 });
 export type Env = z.infer<typeof EnvSchema>;
 

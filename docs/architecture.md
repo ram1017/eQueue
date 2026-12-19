@@ -41,12 +41,13 @@ Host call-next: pop head, publish ONE message on `live:{eventId}`. Each API inst
 | `stats:{eventId}` | HASH | avg_min, samples, head, status |
 | `event:{code}` | JSON | event cache, 5 min TTL |
 | `live:{eventId}` | PUB/SUB | one message per advance |
-| `otp:{phone}` | HASH | code hash, tries, 5 min TTL |
-| `rl:{phone}` / `rl:{ip}` | counter | rate limits |
+| `otp:{phone}` | HASH | HMAC of the code (keyed with `AUTH_SECRET`), tries, sentAt; 5 min TTL. Phone in E.164 (`+919876543210`) |
+| `rl:{action}:{subject}` | counter | fixed-window rate limits, e.g. `rl:otp-send:phone:+91…`, `rl:otp-send:ip:203.0.113.7`, `rl:otp-verify:ip:…` (`RateLimitService`) |
 Cache only what many users request at once (event by code, stats). Never cache positions or "my bookings".
 
 ## Postgres tables
-- `users(id, name, phone UNIQUE, verified_at, role)`
+- `users(id, name NULL, phone UNIQUE, verified_at, role, created_at)`: `name` stays null until the person sets it after the first sign-in.
+- `sessions(id = SHA-256 of the cookie token, user_id FK ON DELETE CASCADE, created_at, expires_at, last_active_at, mfa, metadata)`: browser sessions for `@nestjs/authentication` (30 days absolute, 14 days idle). Only the API writes it.
 - `events(id, host_id FK, code UNIQUE, name, place, lat NULL, lng NULL, starts_at, queue_opens_at NULL, status[draft|scheduled|open|live|paused|closed], min_per_person NULL, max_party_size, details jsonb)`
   `place` is the text the host typed and is always kept. `lat`/`lng` are optional (both or neither): the map only helps. On save, if the pin matches a known place in our map provider, store that place's id too (later); otherwise store the point as given.
   `min_per_person` is optional (the host turns it on): without it, ETA starts unknown and comes from served samples (`stats:{eventId}`).
@@ -54,6 +55,9 @@ Cache only what many users request at once (event by code, stats). Never cache p
 - `bookings(id, event_id FK, user_id FK, party_size, seq bigint, status[waiting|called|served|no_show|left], joined_at, called_at, served_at)`
   UNIQUE (event_id, user_id); index (event_id, seq); index (user_id, status).
 Home tabs (Upcoming, Scheduled, Past, Create) are queries on these tables, not separate databases.
+
+## Sign-in (F1)
+`POST /auth/otp/send` → code in `otp:{phone}`, SMS through the `SmsProvider` interface (console in dev, vendor TBD). `POST /auth/otp/verify` → upsert the user, create a session, set the `sid` cookie (`__Host-sid` in production). Every route needs a session unless marked `@Public()`. The web app calls the API through its `/api/*` rewrite; `apps/web/src/proxy.ts` guards pages and forwards the client IP. Production needs a load balancer or platform that sets `X-Forwarded-For`.
 
 ## Recovery
 Redis lost: rebuild `queue:{eventId}` from `bookings WHERE status IN (waiting, called) ORDER BY seq`. A scheduled reconcile job compares Redis counts with Postgres.

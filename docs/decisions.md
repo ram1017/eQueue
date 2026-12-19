@@ -2,6 +2,9 @@
 
 | Decision | Why | Revisit when |
 |---|---|---|
+| Sessions in an httpOnly cookie, stored in Postgres (`sessions`), via `@nestjs/authentication`; not JWTs (2026-12-19) | Revocable at once (logout, sign out everywhere); survives a Redis outage so a full queue is not logged out; the cookie also authenticates SSE | Mobile app needs tokens: add bearer tokens from the same package |
+| Web calls the API through its own `/api/*` rewrite (2026-12-19) | Cookie stays first-party, no CORS; `proxy.ts` forwards only the last X-Forwarded-For entry and the API trusts one proxy hop | The API gets its own public domain |
+| New users name themselves after the first OTP (`/welcome`, `PUT /me`); `Me.name` is nullable (2026-12-19) | The phone is the only thing known at first sign-in; hosts need a name in the queue | - |
 | Monorepo, one Postgres | shared types and rules; no sync problems | separate teams own parts |
 | NestJS API + worker | modules, built-in OpenAPI, shares code with the worker | never needed to change soon |
 | Neon Postgres | serverless, pooler for Lambda, branching per PR in CI | free-tier limits or cold starts hurt |

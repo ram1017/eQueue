@@ -22,8 +22,11 @@ import {
   type EventSummary,
   type Me,
 } from "@equeue/contracts";
+import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
+import { displayName } from "@/lib/format/person";
+import { ApiRequestError } from "./errors";
 import { buildMockData } from "./mocks/data";
 import {
   advanceMockEvent,
@@ -45,12 +48,13 @@ import {
   setMockNotify,
   visitorBookings,
 } from "./mocks/visitor-store";
+import { serverGet } from "./server";
 
 /**
  * The only way screens get data. Every function is typed by `@equeue/contracts`.
  *
- * Mock-only until the API exists (TODO(F0)): each function will `fetch` the real endpoint and
- * parse the response with the same schema, so no screen changes when that happens.
+ * Mock data until each slice's endpoint lands: each function then `fetch`es the real endpoint and parses the response
+ * with the same schema, so no screen changes. Real so far: `getMe` (F1). Client components use `./browser`.
  */
 
 /**
@@ -64,10 +68,17 @@ export async function getRequestTime(): Promise<number> {
   return Date.now();
 }
 
-/** `GET /me`. Memoised per request: the top bar and the greeting both ask. */
+/**
+ * `GET /me` from the real API (F1). Memoised per request: the top bar and the greeting both ask.
+ * A missing or ended session sends the visitor to sign in (the route guard only checks that a cookie exists).
+ */
 export const getMe = cache(async (): Promise<Me> => {
-  const { me } = buildMockData(await getRequestTime());
-  return MeSchema.parse(me);
+  try {
+    return MeSchema.parse(await serverGet("/me"));
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 401) redirect("/login");
+    throw error;
+  }
 });
 
 /** The fixtures with the visitor's live bookings and every public event (hosted ones included). */
@@ -107,7 +118,7 @@ export async function joinQueue(eventId: string, request: JoinQueueRequest): Pro
   const now = await getRequestTime();
   const { partySize } = JoinQueueRequestSchema.parse(request);
   const me = await getMe();
-  return BookingSummarySchema.parse(joinMockQueue(now, eventId, partySize, me));
+  return BookingSummarySchema.parse(joinMockQueue(now, eventId, partySize, { name: displayName(me.name) }));
 }
 
 /** `PUT` / `DELETE /events/:id/notify`: tell me when this queue opens. Returns the new setting. TODO(F3). */

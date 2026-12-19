@@ -69,7 +69,9 @@ API docs (OpenAPI) at http://localhost:4000/docs. `/health` only says the proces
 | `DATABASE_URL` | Postgres URL used at runtime (Neon pooled URL in staging and production) |
 | `DATABASE_URL_DIRECT` | Direct Postgres URL, used only for migrations |
 | `REDIS_URL` | Redis connection |
-| `JWT_SECRET` | signs session tokens (from F1) |
+| `AUTH_SECRET` | keys the OTP hashes, 32+ characters (`openssl rand -base64 32`). Replaces `JWT_SECRET` |
+| `WEB_ORIGINS` | web origins allowed to sign in, comma-separated (default `http://localhost:3000`) |
+| `API_URL` | web app only: where the API runs (default `http://localhost:4000`) |
 | `PORT` | API port, default 4000 |
 | `NODE_ENV` | `development` (default), `test` or `production` |
 

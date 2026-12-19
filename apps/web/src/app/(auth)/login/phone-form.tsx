@@ -3,6 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { sendOtp } from "@/lib/api/browser";
+import { ApiRequestError } from "@/lib/api/errors";
+import { authErrorMessage } from "@/lib/auth/messages";
+import { currentNextPath, withNext } from "@/lib/auth/next-path";
 import { cleanPhone, formatPhone, isValidPhone } from "@/lib/auth/phone";
 
 export function PhoneForm() {
@@ -10,16 +14,27 @@ export function PhoneForm() {
   const [digits, setDigits] = useState("");
   const [touched, setTouched] = useState(false);
   const [sending, setSending] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const valid = isValidPhone(digits);
   const showError = touched && digits.length > 0 && !valid;
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
     setTouched(true);
     if (!valid) return;
     setSending(true);
-    // TODO(F1): POST /auth/otp/send via src/lib/api.ts. UI only for now.
-    router.push(`/verify?phone=${digits}`);
+    setFailure(null);
+    try {
+      await sendOtp(digits);
+    } catch (error) {
+      // A code sent less than 30 s ago is still valid: carry on to the code screen.
+      if (!(error instanceof ApiRequestError && error.code === "RESEND_TOO_SOON")) {
+        setFailure(authErrorMessage(error));
+        setSending(false);
+        return;
+      }
+    }
+    router.push(withNext(`/verify?phone=${digits}`, currentNextPath()));
   }
 
   return (
@@ -44,7 +59,10 @@ export function PhoneForm() {
             placeholder="98765 43210"
             autoFocus
             value={formatPhone(digits)}
-            onChange={(e) => setDigits(cleanPhone(e.target.value))}
+            onChange={(e) => {
+              setDigits(cleanPhone(e.target.value));
+              setFailure(null);
+            }}
             onBlur={() => setTouched(true)}
             aria-invalid={showError || undefined}
             aria-describedby={showError ? "phone-error" : undefined}
@@ -54,6 +72,11 @@ export function PhoneForm() {
         {showError && (
           <p id="phone-error" role="alert" className="mt-2 text-sm text-alert">
             Enter a 10-digit mobile number.
+          </p>
+        )}
+        {failure && (
+          <p role="alert" className="mt-2 text-sm text-alert">
+            {failure}
           </p>
         )}
       </div>

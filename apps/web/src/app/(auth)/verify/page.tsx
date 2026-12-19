@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { safeNextPath } from "@/lib/auth/next-path";
 import { cleanPhone, isValidPhone, maskPhone } from "@/lib/auth/phone";
 import { OtpForm } from "./otp-form";
 
@@ -26,8 +27,9 @@ export default function VerifyPage({ searchParams }: PageProps<"/verify">) {
 }
 
 async function VerifyBody({ searchParams }: Pick<PageProps<"/verify">, "searchParams">) {
-  const { phone } = await searchParams;
+  const { phone, next } = await searchParams;
   const digits = cleanPhone(typeof phone === "string" ? phone : "");
+  const nextPath = safeNextPath(typeof next === "string" ? next : null);
   if (!isValidPhone(digits)) redirect("/login");
 
   return (
@@ -35,7 +37,7 @@ async function VerifyBody({ searchParams }: Pick<PageProps<"/verify">, "searchPa
       <p className="mt-1 text-muted">
         We sent a 6-digit code to <span className="font-mono text-text">{maskPhone(digits)}</span>
       </p>
-      <OtpForm phone={digits} />
+      <OtpForm phone={digits} next={nextPath} />
     </>
   );
 }
