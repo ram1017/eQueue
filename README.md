@@ -11,8 +11,8 @@ Hosts create an event and get a short code. Customers verify their phone or emai
 
 ### Rules for fairness
 - A verified phone or email is the identity (each its own account): 6-digit code, valid 5 minutes, 5 tries, resend after 30 seconds. Phones get an SMS, emails are sent with [Resend](https://resend.com).
-- One booking per person per event, at most 3 active bookings per person, group size capped per event (default 5).
-- Rate limits on OTP, code lookup and booking, by phone or email and by IP.
+- One booking per person per event (a person can queue in any number of events), group size capped per event (default 5).
+- Rate limits on OTP, code lookup and booking, per account and per IP; all numbers in `packages/domain/src/rate-limits.ts`.
 
 ### Estimated time
 `ahead = sum of group sizes before you`, `wait = ahead x avg minutes per person`. The average is a moving average (`avg = 0.3 x sample + 0.7 x avg`), seeded with the host's default, updated each time the host calls next. Samples are capped at 3x the current average.

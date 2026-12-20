@@ -2,6 +2,11 @@
 
 | Decision | Why | Revisit when |
 |---|---|---|
+| Rate limits per account and per IP, all in `packages/domain/src/rate-limits.ts`; per-IP limits about 10x wider (2026-12-20) | Venue Wi-Fi and carrier NAT put many people behind one IP; every account is a verified phone or email | Real traffic shows abuse or false refusals |
+| Serving: one Next button (serve the called person, call the next) plus No-show; no skip; paused accepts joins; close ends the line as `left` (2026-12-20) | One tap per person for the host, and a "Your turn" moment for the visitor | Hosts want to serve without calling first |
+| Join by code `POST /events/by-code/:code/bookings`; one event cache `event:{code}` (2026-12-20) | Same cache key as the event page, no second cache to keep in step | - |
+| One ACTIVE booking per person per event; rejoining after leaving is allowed (a new row, back of the line); no cap across events (replaces "max 3 active") (2026-12-21) | Owner's rule; Postgres enforces it with a partial unique index on (event_id, user_id) WHERE status IN (waiting, called) | Rejoining is abused to hold places: add a cooldown |
+| The API makes the booking id (UUID v7) and sends the persist job only after the Lua join succeeds (2026-12-20) | The job needs seq from the script; a refused join must not be saved; reads work before the row lands | - |
 | Someone else's event answers 404, not 403 (2026-12-19) | Event ids cannot be probed; the contract already said "null when missing or not yours" | Shared co-host access: then 403 for "exists, not allowed" |
 | QR codes with `qrcode`, built into an SVG path on the server (2026-12-19) | Widely used, no QR code in the browser bundle; dark on white with a quiet zone scans reliably | Printable posters or a branded QR |
 | Sign in with a phone (SMS) or an email; each is a separate account, no linking (2026-12-19) | Email codes reach people now, while the SMS vendor and DLT registration are pending; separate accounts keep the change small | People want one account for both: add "link email/phone" with a second verification |

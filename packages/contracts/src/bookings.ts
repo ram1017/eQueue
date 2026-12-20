@@ -1,9 +1,10 @@
+import { BOOKING_STATUSES } from "@equeue/domain";
 import { z } from "zod";
 import { CountSchema, IdSchema, IsoDateTimeSchema } from "./common.js";
 import { EventSummarySchema } from "./events.js";
 
-/** Matches the `bookings.status` column. */
-export const BookingStatusSchema = z.enum(["waiting", "called", "served", "no_show", "left"]);
+/** Matches the `bookings.status` column. Transitions live in `@equeue/domain` (`booking-lifecycle.ts`). */
+export const BookingStatusSchema = z.enum(BOOKING_STATUSES);
 export type BookingStatus = z.infer<typeof BookingStatusSchema>;
 
 /** Booking lists: `upcoming` is every active booking, `past` every finished one. */
@@ -48,6 +49,9 @@ export type MyBookingsQuery = z.infer<typeof MyBookingsQuerySchema>;
 export const MyBookingsResponseSchema = z.array(BookingSummarySchema);
 export type MyBookingsResponse = z.infer<typeof MyBookingsResponseSchema>;
 
-/** `POST /events/:id/bookings`: join an open or live queue. Answers with the new `BookingSummary`. */
+/**
+ * `POST /events/by-code/:code/bookings`: join an open, live or paused queue. Answers with the new `BookingSummary`.
+ * By code, not id: the API finds the event in the `event:{code}` cache, the same key the event page reads.
+ */
 export const JoinQueueRequestSchema = z.object({ partySize: z.number().int().positive() });
 export type JoinQueueRequest = z.infer<typeof JoinQueueRequestSchema>;

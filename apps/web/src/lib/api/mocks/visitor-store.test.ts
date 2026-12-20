@@ -41,12 +41,24 @@ describe("joinMockQueue", () => {
     expect(hosted("Community health camp").queue.at(-1)).toMatchObject({ name: "Alex", partySize: 2, position: 10 });
   });
 
-  it("refuses saved events, big groups, repeats and a fourth queue", () => {
+  it("refuses saved events, big groups and a second booking in the same event, but not other events", () => {
     expect(() => joinMockQueue(NOW, page("F4ST1V").id, 1, ME)).toThrow(JoinRefused);
     expect(() => joinMockQueue(NOW, hosted("Community health camp").id, 3, ME)).toThrow(/up to 2/);
     expect(() => joinMockQueue(NOW, page("XD3T2J").id, 1, ME)).toThrow(/already/);
-    joinMockQueue(NOW, page("BR3W7A").id, 1, ME); // third active booking: fine
-    expect(() => joinMockQueue(NOW, page("B7M2QD").id, 1, ME)).toThrow(/3 queues/);
+    // No cap on how many events a person queues in: only one booking per event.
+    joinMockQueue(NOW, page("BR3W7A").id, 1, ME);
+    expect(() => joinMockQueue(NOW, page("B7M2QD").id, 1, ME)).not.toThrow();
+  });
+
+  it("lets a person who left join the same event again, as a new booking", () => {
+    const camp = hosted("Community health camp");
+    const first = joinMockQueue(NOW, camp.id, 1, ME, "00000000-0000-4000-8000-000000000778");
+    expect(leaveMockQueue(NOW, first.id)).toBe(true);
+    const again = joinMockQueue(NOW, camp.id, 1, ME, "00000000-0000-4000-8000-000000000779");
+    expect(again).toMatchObject({ id: "00000000-0000-4000-8000-000000000779", status: "waiting" });
+    expect(visitorBookings(NOW).filter((b) => b.event.id === camp.id).map((b) => b.status)).toEqual(
+      expect.arrayContaining(["left", "waiting"]),
+    );
   });
 });
 

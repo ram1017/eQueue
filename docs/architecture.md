@@ -5,12 +5,14 @@ Web (Next.js) and Mobile (Expo) call the API. Only the API and worker touch Post
 API (NestJS) -> Redis (live queue, cache, pub/sub) and -> SQS (persist jobs). Worker consumes SQS and writes Postgres.
 
 ## Booking flow
-1. Authenticated user posts `POST /events/:id/bookings` with `{ partySize }` (contract `JoinQueueRequest`).
-2. Read event from cache `event:{code}` (miss: Postgres, then cache 5 min).
-3. In parallel: (a) Lua script joins Redis atomically, (b) send persist job to SQS.
-4. Lua script: reject unless the event is `open` or `live` (`stats:{eventId}` status); reject if user already in `queue:{eventId}`; reject if user has 3 active bookings; reject if party size over max; `INCR seq:{eventId}`; `ZADD NX queue:{eventId} seq userId`; `HSET party:{eventId} userId size`; return rank.
-5. Worker batch-inserts into `bookings` with `ON CONFLICT (event_id, user_id) DO NOTHING`.
-6. Position is never stored in Postgres: it is the Redis rank.
+1. Authenticated user posts `POST /events/by-code/:code/bookings` with `{ partySize }` (contract `JoinQueueRequest`). By code, so the API reads the same cache as the event page.
+2. Rate limits `JOIN_LIMITS` (per user, per IP; `packages/domain/src/rate-limits.ts`). Read the event from cache `event:{code}` (miss: Postgres, then cache 5 min). The cache gives `eventId` and `maxPartySize`; the status is checked in step 4.
+3. The API makes the booking id (UUID v7: starts with the time, so ids sort by join time; our own small function in `packages/domain`, no dependency).
+4. Lua join script, one atomic step: reject unless the event accepts joins (`stats:{eventId}` status `open`, `live` or `paused`); reject if `ub:{eventId}` already has the user (one active booking per person per event; after leaving or being served they can join again, as a new booking at the back of the line; a person may queue in any number of events); reject if party size over max; `INCR seq:{eventId}`; `ZADD NX queue:{eventId} seq userId`; `HSET party:{eventId} userId size`; `HSET bk:{eventId} bookingId userId`; `HSET ub:{eventId} userId bookingId`; return rank and seq.
+5. Only after the script succeeds: send the persist job `{ bookingId, eventId, userId, partySize, seq, joinedAt }` to SQS. A refused join never sends a job. The answer to the user depends only on Redis.
+6. Worker batch-inserts into `bookings` with the given id and `ON CONFLICT (id) DO NOTHING`, so a repeated job does nothing. A rejoin can reach the worker before the old booking's `left` update; the partial unique index then refuses it (`23505`), and the worker fails that item so SQS retries it after the update.
+7. Position is never stored in Postgres: it is the Redis rank.
+8. Until the row lands, `GET /bookings/:id` and the live stream answer from Redis (`bk:{eventId}`, `party:{eventId}`, rank); the booking id is known, so there is no 404 gap.
 
 ## Event lifecycle: what host and visitor see
 Rules: `packages/domain/src/event-lifecycle.ts`. Nothing changes stage on its own; the host presses each step.
@@ -19,31 +21,36 @@ Rules: `packages/domain/src/event-lifecycle.ts`. Nothing changes stage on its ow
 |---|---|---|---|
 | `draft` (Draft) | Finish the form (`PUT /events/:id`) | Nothing: drafts are never public | - |
 | `scheduled` (Saved) | Open queue (`POST /events/:id/open-queue`) | Event page by code or search, "Not open yet". Cannot join. Can tap Notify me (`PUT/DELETE /events/:id/notify`) | - |
-| `open` (Queued) | Start event (`POST /events/:id/start`); sees the queue read-only | Join (`POST /events/:id/bookings`) | Queued: place in line (#N) and event start time, no countdown, no ETA |
-| `live` (Live) | Serve next (`POST /events/:id/next`), remove a party (`POST /events/:id/queue/:bookingId/remove`) | Join | Live: people ahead counts down, ETA once the pace is known |
-| `closed` (Finished) | - | Event page says finished | History: Served / No-show / Left |
+| `open` (Queued) | Start event (`POST /events/:id/start`); sees the queue read-only | Join (`POST /events/by-code/:code/bookings`) | Queued: place in line (#N) and event start time, no countdown, no ETA |
+| `live` (Live) | Next (`POST /events/:id/next`), No-show (`POST /events/:id/no-show`), remove a waiting party (`POST /events/:id/queue/:bookingId/remove`), Pause (`POST /events/:id/pause`) | Join | Live: people ahead counts down, ETA once the pace is known; "Your turn" when called |
+| `paused` (Paused) | Resume (`POST /events/:id/resume`); the queue is read-only | Join (the line keeps growing) | Paused: place in line, ETA hidden |
+| `closed` (Finished) | Close (`POST /events/:id/close`) from saved, queued, live or paused | Event page says finished | History: Served / No-show / Left |
 
 - A booking exists only from the moment of joining an open or live queue, so `ahead` (the Redis rank) is always known while active; `etaMinutes` and `arriveBy` stay null until the event is `live` and a pace is known (`min_per_person`, or served samples).
-- Removed by the host = `no_show`; served = `served`; the visitor leaving = `left` (`POST /bookings/:id/leave`).
+- Serving (rules: `packages/domain/src/booking-lifecycle.ts`): one **Next** button marks the person currently `called` as `served` (if any) and calls the head of the line (`waiting` → `called`, "Your turn"). **No-show** ends the called person as `no_show`; **Remove** does the same for someone still waiting. There is no separate skip: skipping is a no-show. Serving only while `live`.
+- The visitor leaving = `left` (`POST /bookings/:id/leave`). Closing the event ends everyone still `waiting` or `called` as `left`.
 - Notify me: table `event_notify(user_id FK, event_id FK, created_at)`, PK (user_id, event_id). Allowed only while `scheduled`. When the host opens the queue, the worker sends the notifications (channel TBD: push or SMS); the row stays until the visitor joins or the event closes, so Activity can show "Waiting to open" and then "you can join now". `GET /me/notify` lists them.
 - Visitor endpoints: `GET /events/by-code/:code` (contract `EventPage`: never a draft; includes the visitor's `notify` and `myBookingId`), `GET /me/bookings?tab=upcoming|past`, `GET /bookings/:id`.
 - Host endpoints: `POST /events`, `PUT /events/:id`, `GET /me/events`, `GET /me/events/:id` (contract `HostEvent`, with the queue), and the steps above. Each step answers with `HostEvent`; a step the status does not allow is 409.
 - Built in F2 (`apps/api/src/events`): create (code from `generateEventCode` with secure randomness; on a UNIQUE clash draw again, up to 5 times), edit drafts (`UPDATE … WHERE status = 'draft'`, else 409 `NOT_A_DRAFT`), list and read your own. `startsAt` must be in the future by the API clock (400 `STARTS_IN_PAST`). Someone else's event answers 404 `EVENT_NOT_FOUND`, like a missing one. `inQueue`, `estWaitMinutes` and `queue` stay 0/empty until F3 adds Redis. The web shows the event link as a QR (`qrcode`, drawn on the server).
 
 ## Live updates
-Host call-next: pop head, publish ONE message on `live:{eventId}`. Each API instance holds the SSE connections for its users, recomputes their rank (ZRANK) and ETA and pushes. No per-user pub/sub messages.
+Host Next: one Lua script marks the called person served, pops the head into `called:{eventId}`, publishes ONE message on `live:{eventId}`. Each API instance holds the SSE connections for its users, recomputes their rank (ZRANK) and ETA and pushes. No per-user pub/sub messages.
 
 ## Redis keys
 | Key | Type | Purpose |
 |---|---|---|
-| `queue:{eventId}` | ZSET | member userId, score seq (rank 0 = next up) |
+| `queue:{eventId}` | ZSET | member userId, score seq (rank 0 = next up); waiting only |
+| `called:{eventId}` | STRING | bookingId of the person called now ("Your turn"); empty when nobody is called |
 | `seq:{eventId}` | counter | strict ordering, no ties |
 | `party:{eventId}` | HASH | userId -> group size |
+| `bk:{eventId}` | HASH | bookingId -> userId: host actions and `GET /bookings/:id` arrive with a bookingId, before the Postgres row may exist |
+| `ub:{eventId}` | HASH | userId -> bookingId of the ACTIVE booking: "already in this queue?" check and the visitor's own booking. `HDEL` when the booking ends (served, no-show, left, close), so the person can join again |
 | `stats:{eventId}` | HASH | avg_min, samples, head, status |
-| `event:{code}` | JSON | event cache, 5 min TTL |
+| `event:{code}` | JSON | event cache, 5 min TTL; the only event cache (join is by code). `DEL` on every status change |
 | `live:{eventId}` | PUB/SUB | one message per advance |
 | `otp:{channel}:{address}` | HASH | HMAC of the code (keyed with `AUTH_SECRET`), tries, sentAt; 5 min TTL. `otp:phone:+919876543210` or `otp:email:asha@example.com` |
-| `rl:{action}:{subject}` | counter | fixed-window rate limits, e.g. `rl:otp-send:phone:+91…`, `rl:otp-send:email:a@b.com`, `rl:otp-send:ip:203.0.113.7`, `rl:otp-verify:ip:…` (`RateLimitService`) |
+| `rl:{action}:{subject}` | counter | fixed-window rate limits, e.g. `rl:otp-send:phone:+91…`, `rl:otp-send:email:a@b.com`, `rl:otp-send:ip:203.0.113.7`, `rl:otp-verify:ip:…`, `rl:lookup:user:{userId}`, `rl:lookup-miss:user:{userId}`, `rl:join:user:{userId}`, `rl:join:ip:…` (`RateLimitService`; every number in `packages/domain/src/rate-limits.ts`) |
 Cache only what many users request at once (event by code, stats). Never cache positions or "my bookings".
 
 ## Postgres tables
@@ -54,14 +61,14 @@ Cache only what many users request at once (event by code, stats). Never cache p
   `min_per_person` is optional (the host turns it on): without it, ETA starts unknown and comes from served samples (`stats:{eventId}`).
   Lifecycle (rules in `packages/domain/src/event-lifecycle.ts`): draft -> scheduled ("Saved": queue not open) -> open ("Queued": people join) -> live (serving one by one) -> closed; paused = live on hold. Creating with "open queue now" goes straight to open. `queue_opens_at` is only a plan: nothing opens automatically, the host presses Open queue, then Start event. Joins are accepted while open or live. Only drafts can be edited (`PUT /events/:id`).
 - `bookings(id, event_id FK, user_id FK, party_size, seq bigint, status[waiting|called|served|no_show|left], joined_at, called_at, served_at)`
-  UNIQUE (event_id, user_id); index (event_id, seq); index (user_id, status).
+  Unique (event_id, user_id) only WHERE status IN (waiting, called): one active booking per person per event, rejoining after it ends makes a new row. Index (event_id, seq); index (user_id, status).
 Home tabs (Upcoming, Scheduled, Past, Create) are queries on these tables, not separate databases.
 
 ## Sign-in (F1)
 One field takes a phone or an email (`parseContact` in `packages/domain`: an @ means email). `POST /auth/otp/send {contact}` → code in `otp:{channel}:{address}`; a phone goes through `SmsProvider` (console in dev, vendor TBD), an email through `EmailSender` → Resend's HTTP API (`POST https://api.resend.com/emails` with `RESEND_API_KEY`, sender `EMAIL_FROM`; text in `apps/api/src/auth/otp-email.ts`; console in dev when the key is unset). `POST /auth/otp/verify` → upsert the user, create a session, set the `sid` cookie (`__Host-sid` in production). Every route needs a session unless marked `@Public()`. The web app calls the API through its `/api/*` rewrite; `apps/web/src/proxy.ts` guards pages and forwards the client IP. Production needs a load balancer or platform that sets `X-Forwarded-For`.
 
 ## Recovery
-Redis lost: rebuild `queue:{eventId}` from `bookings WHERE status IN (waiting, called) ORDER BY seq`. A scheduled reconcile job compares Redis counts with Postgres.
+Redis lost: rebuild `queue:{eventId}` from `bookings WHERE status = 'waiting' ORDER BY seq`, `called:{eventId}` from the `called` row, and `party`, `bk`, `ub` from the same rows. A scheduled reconcile job compares Redis counts with Postgres.
 
 ## Scale notes (10K bookings per event)
 About 17 writes/s average for a 10-minute rush. One Postgres is enough; no NoSQL. Partition `bookings` by month only past ~100M rows. Keyset paging on `seq`, never OFFSET. Lambda needs the Neon pooled URL.

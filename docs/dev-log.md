@@ -6,6 +6,68 @@ Entry template: **Built** · **New ideas** · **Challenges and fixes** · **Deci
 
 ---
 
+## 2026-12-21 · Rejoin an event after leaving
+
+### Built
+- **Your decision:** a person can join the same event again after leaving (or being served). It is a new booking at the back of the line.
+- **Database** (`packages/db`): the rule "one booking per person per event, ever" (`bookings_event_user_unique`) is replaced by "one ACTIVE booking per person per event" (`bookings_event_user_active_uniq`, only for `waiting` and `called`). Migration `0003_bookings_rejoin.sql`: creates the new index first, then drops the old constraint, so there is no moment without a rule.
+- **Design:** `ub:{eventId}` now holds only active bookings; every script that ends a booking removes the person from it. The worker will insert with `ON CONFLICT (id) DO NOTHING` (the API-made booking id), not `(event_id, user_id)`.
+- **Docs:** architecture, backend map, decisions, queue-engine and db-migration skills, join rate-limit comment.
+- **Tests:** new API e2e `bookings-schema.e2e-spec.ts` (two active bookings refused, rejoin after leaving allowed); new web test (leave, then join again). Web 153, API unit 28 pass. API e2e: 44 pass, the new one fails until the migration is applied.
+
+### New ideas, in plain words
+- **Partial unique index:** a uniqueness rule that only looks at some rows. Here Postgres checks "one per person per event" only among bookings that are still waiting or called; finished ones are ignored.
+- **Idempotent insert:** running the same job twice gives the same result. The booking id comes with the job, so a repeat insert of the same id does nothing.
+
+### Challenges and fixes
+- **Migrations are blocked for me** (your auto-mode rules deny `pnpm db:migrate`), so the new e2e test fails on your dev database until you run it.
+- **Order of jobs:** a rejoin could reach the worker before the old booking's "left" update. The new index would refuse it; the worker should fail that item so SQS retries it a moment later (written into the architecture for F3).
+
+### Your next steps
+1. Run `pnpm db:migrate` (dev database only), then `pnpm --filter api test:e2e`: all 45 should pass.
+2. Decide AWS SQS + Lambda or Cloudflare Queues + Workers.
+3. Review and commit.
+
+---
+
+## 2026-12-20 · Queue design blockers settled, serving rules, rate limits
+
+### Built
+- **Your decisions:** one booking per person per event, no cap across events ("max 3 active" is gone); join by code (`POST /events/by-code/:code/bookings`); the rest as suggested.
+- **Design** (`docs/architecture.md`, `docs/backend-map.html`, `docs/decisions.md`, README, queue-engine and auth-otp skills):
+  - Join: the Lua script runs first; the persist job is sent only if it succeeds, carrying `seq`.
+  - The API makes the booking id (UUID v7), so `GET /bookings/:id` works before the worker writes the row.
+  - New Redis keys: `bk:{eventId}` (bookingId → userId), `ub:{eventId}` (userId → bookingId, the "already booked here" check), `called:{eventId}` (who is called now). `active:{userId}` and `event:id:{id}` are not needed.
+  - Serving: one **Next** button (called person → served, next in line → called), **No-show**, **Remove** for someone waiting. No skip. Paused still accepts joins. Close ends everyone in line as `left`.
+- **Domain** (`packages/domain`):
+  - `event-lifecycle.ts`: pause, resume and close; `acceptsJoins` now includes paused; new `acceptsServing` (live only).
+  - `booking-lifecycle.ts` (new): booking statuses and what call, serve, no-show, leave and close do to them.
+  - `rate-limits.ts` (new): every limit in one file. OTP limits moved here unchanged; new code-lookup and join limits.
+- **Contracts:** `BookingStatusSchema` now uses the domain's list, and the join comment names the new route.
+- **Web mock:** the "3 queues at once" refusal is gone.
+- **Tests:** domain 66 (new: pause/resume/close, booking transitions, rate-limit sanity), web 152, API unit 28, API e2e 44. All pass.
+
+### New ideas, in plain words
+- **Fixed-window rate limit per account vs per IP:** many people share one IP (venue Wi-Fi, mobile carriers), so the per-IP limits are about 10x wider and the per-account limits do the real work.
+- **Reverse lookup hash:** Redis has no "find by value", so to go both ways (bookingId ↔ userId) we keep two small hashes.
+- **UUID v7:** a unique id that starts with the time, so new ids sort after old ones and Postgres indexes stay tidy.
+
+### Challenges and fixes
+- **Docker had stopped** (both containers exited, probably a restart or sleep), so the e2e tests could not connect. Started them again with `docker compose -f infra/docker-compose.yml up -d`; data was still there.
+- **One booking per event, ever:** Postgres allows one `bookings` row per person per event. If someone left and joined again, the worker's insert would be dropped silently. So leaving and rejoining the same event is refused (`ub:{eventId}` keeps the entry).
+
+### Decisions to review
+- Rejoining an event you left is refused. Allowing it needs a schema change (unique only for active bookings).
+- Rate-limit numbers: lookups 60/min per account, 600/min per IP, 20 wrong codes per 10 min per account; joins 10/hour per account, 300/min per IP.
+
+### Your next steps
+1. Read the new rate-limit numbers in `packages/domain/src/rate-limits.ts`; change any you disagree with.
+2. Decide AWS SQS + Lambda or Cloudflare Queues + Workers for the worker; F3 (real booking) comes after.
+3. The UI reference still has a "Booking limit reached" modal; it is no longer used.
+4. Review and commit.
+
+---
+
 ## 2026-12-19 · F2: create events, My events, code + QR
 
 ### Built

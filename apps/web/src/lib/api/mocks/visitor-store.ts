@@ -6,12 +6,9 @@ import { addToMockQueue, dropFromMockQueue, mockHostedEvent, mockHostedEvents, m
 /**
  * The signed-in visitor's bookings and "notify me" list while the API is mocked. Seeded from the fixtures on first use.
  * Bookings in events the user also hosts (the host store) follow that queue: serve, remove and start show up here.
- * TODO(F3, F6): `POST /events/:id/bookings`, `POST /bookings/:id/leave`, `PUT|DELETE /events/:id/notify`.
+ * TODO(F3, F6): `POST /events/by-code/:code/bookings`, `POST /bookings/:id/leave`, `PUT|DELETE /events/:id/notify`.
  */
 let state: { bookings: BookingSummary[]; notify: Set<string> } | null = null;
-
-/** Active bookings a person may hold at once (architecture: booking limits). */
-export const MAX_ACTIVE_BOOKINGS = 3;
 
 function store(nowMs: number) {
   if (!state) {
@@ -92,8 +89,6 @@ export function joinMockQueue(
   if (partySize < 1 || partySize > event.maxGroupSize) throw new JoinRefused(`Groups of up to ${event.maxGroupSize} can book together.`);
   const active = visitorBookings(nowMs).filter(isActive);
   if (active.some((booking) => booking.event.id === eventId)) throw new JoinRefused("You are already in this queue.");
-  if (active.length >= MAX_ACTIVE_BOOKINGS)
-    throw new JoinRefused(`You can be in ${MAX_ACTIVE_BOOKINGS} queues at once. Leave one to join this.`);
 
   const joinedAt = new Date(nowMs).toISOString();
   const hosted = addToMockQueue(nowMs, eventId, { bookingId, name: who.name, partySize, joinedAt });

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, check, index, integer, pgTable, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { bigint, check, index, integer, pgTable, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { bookingStatus } from "./enums.js";
 import { events } from "./events.js";
 import { users } from "./users.js";
@@ -26,8 +26,11 @@ export const bookings = pgTable(
     servedAt: timestamp("served_at", { withTimezone: true }),
   },
   (t) => [
-    // One booking per person per event; the worker's insert relies on it (ON CONFLICT DO NOTHING).
-    unique("bookings_event_user_unique").on(t.eventId, t.userId),
+    // One ACTIVE booking per person per event: after leaving (or being served) a person can join again, as a new row.
+    // The worker's insert is made idempotent by the booking id the API generates (ON CONFLICT (id) DO NOTHING).
+    uniqueIndex("bookings_event_user_active_uniq")
+      .on(t.eventId, t.userId)
+      .where(sql`${t.status} in ('waiting', 'called')`),
     // Rebuild and keyset paging walk an event's bookings in seq order.
     index("bookings_event_seq_idx").on(t.eventId, t.seq),
     // "My bookings" tabs filter by person and status.
