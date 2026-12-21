@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { sendOtp } from "@/lib/api/browser";
 import { ApiRequestError } from "@/lib/api/errors";
@@ -17,6 +17,10 @@ export function ContactForm() {
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const contact = parseContact(input);
+
+  // Next keeps this screen alive (hidden) after it navigates to the code screen. Reset the button when it is hidden,
+  // so coming back (Back, or "use a different number") shows a working button, not one still spinning.
+  useEffect(() => () => setSending(false), []);
   const showError = touched && input.trim().length > 0 && !contact;
 
   async function submit(e: FormEvent) {
@@ -42,9 +46,6 @@ export function ContactForm() {
   return (
     <form onSubmit={submit} noValidate className="mt-6 space-y-4">
       <div>
-        <label htmlFor="contact" className="mb-2 block text-sm font-medium text-muted">
-          Mobile number or email
-        </label>
         <div
           className={`flex min-h-14 items-center gap-3 rounded-2xl border bg-bg/60 px-4 transition duration-200
             focus-within:border-lime focus-within:ring-4 focus-within:ring-lime/15 motion-reduce:transition-none
@@ -66,7 +67,7 @@ export function ContactForm() {
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
-            placeholder="98765 43210 or you@example.com"
+            placeholder="Mobile number or email"
             autoFocus
             value={input}
             onChange={(e) => {

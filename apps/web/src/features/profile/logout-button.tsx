@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icons";
@@ -13,7 +12,6 @@ import { authErrorMessage } from "@/lib/auth/messages";
  * goes to the login screen. A 401 means the session had already ended, which is the outcome we want anyway.
  */
 export function LogoutButton() {
-  const router = useRouter();
   const [leaving, setLeaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -29,9 +27,10 @@ export function LogoutButton() {
         return;
       }
     }
-    // `replace`, so Back does not return to a signed-in page; `refresh` drops the cached signed-in screens.
-    router.replace("/login");
-    router.refresh();
+    // A full page load, not a client navigation: Next keeps visited screens alive in memory with their state, so a
+    // soft navigation would show the old login form (previous person's email, button still spinning) and keep the
+    // previous person's screens around. `replace`, so Back does not return to a signed-in page.
+    window.location.replace("/login");
   }
 
   return (

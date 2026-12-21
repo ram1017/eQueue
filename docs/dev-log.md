@@ -6,6 +6,23 @@ Entry template: **Built** · **New ideas** · **Challenges and fixes** · **Deci
 
 ---
 
+## 2026-12-21 · Login form after logging out
+
+### Built
+- Log out now does a full page load to `/login` instead of a client-side navigation, so nothing of the previous person stays in memory.
+- The login form resets its "sending" state when it is hidden, so going Back to it shows a working button.
+
+### New ideas, in plain words
+- **Kept-alive screens:** with `cacheComponents`, Next.js keeps screens you visited alive (hidden) with their state, so going back is instant. That also kept the old email and the spinning "Send code" button.
+
+### Challenges and fixes
+- **Not covered by a test:** this is browser navigation behavior; the web tests only cover logic. Checked by lint and typecheck; please try it by hand.
+
+### Your next steps
+1. Sign in, log out: the field should be empty and "Send code" should work.
+
+---
+
 ## 2026-12-21 · Sign in from a phone on the same Wi-Fi
 
 ### Built
