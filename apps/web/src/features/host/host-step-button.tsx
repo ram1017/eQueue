@@ -12,7 +12,7 @@ export type HostStepButtonProps = { eventId: string; kind: HostPrimaryAction; la
 const DONE: Record<HostPrimaryAction, string> = {
   openQueue: "Queue opened",
   start: "Event started",
-  serveNext: "Served",
+  serveNext: "Next called",
 };
 
 /**

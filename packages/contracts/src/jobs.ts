@@ -19,3 +19,17 @@ export const PersistBookingJobSchema = z.object({
   joinedAt: IsoDateTimeSchema,
 });
 export type PersistBookingJob = z.infer<typeof PersistBookingJobSchema>;
+
+/** Booking statuses a job can move a booking to (`waiting` is where every booking starts, from `persist-booking`). */
+export const BookingStatusChangeSchema = z.enum(["called", "served", "no_show", "left"]);
+
+/**
+ * Queue `booking-status`: a booking changed status in Redis (host pressed Next, …); the worker writes it to Postgres.
+ * Jobs can arrive out of order or twice: the worker only moves a booking forward and ignores the rest.
+ */
+export const BookingStatusJobSchema = z.object({
+  bookingId: IdSchema,
+  status: BookingStatusChangeSchema,
+  at: IsoDateTimeSchema,
+});
+export type BookingStatusJob = z.infer<typeof BookingStatusJobSchema>;

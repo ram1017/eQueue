@@ -4,6 +4,7 @@ import { APP_FILTER, APP_PIPE } from '@nestjs/core';
 import { createObserveModule } from '@nestjs/observe';
 import { AuthModule } from './auth/auth.module.js';
 import { BookingsModule } from './bookings/bookings.module.js';
+import { LiveModule } from './live/live.module.js';
 import { ApiExceptionFilter } from './common/api-exception.filter.js';
 import { validateEnv } from './config/env.js';
 import { DatabaseModule } from './database/database.module.js';
@@ -36,6 +37,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     EventsModule,
     VisitorModule,
     BookingsModule,
+    LiveModule,
     HealthModule,
   ],
   providers: [

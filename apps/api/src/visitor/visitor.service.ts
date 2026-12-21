@@ -12,8 +12,8 @@ import {
 import { apiError } from '../common/api-error.js';
 import { DB_HANDLE } from '../database/database.module.js';
 import { EventCacheService, type PublicEvent } from '../events/event-cache.service.js';
-import { toSummary } from '../events/events.service.js';
-import { QueueService } from '../queue/queue.service.js';
+import { estWaitMinutes, toSummary } from '../events/events.service.js';
+import { type QueueSize, QueueService } from '../queue/queue.service.js';
 import { RateLimitService } from '../redis/rate-limit.service.js';
 
 /** Statuses in which "Notify me" still means something: waiting to open, or open and joinable now. */
@@ -46,8 +46,8 @@ export class VisitorService {
     }
 
     // Per person, never cached: their own booking and their Notify me setting.
-    const [[inQueue], myBookingId, [notifyRow]] = await Promise.all([
-      this.queue.waitingCounts([event.id]),
+    const [[size], myBookingId, [notifyRow]] = await Promise.all([
+      this.queue.queueSizes([event.id]),
       this.queue.activeBookingId(event.id, userId),
       this.handle.db
         .select({ eventId: eventNotify.eventId })
@@ -56,7 +56,7 @@ export class VisitorService {
         .limit(1),
     ]);
     return {
-      ...summaryOf(event, inQueue ?? 0),
+      ...summaryOf(event, size),
       ...(event.description && { description: event.description }),
       notify: notifyRow !== undefined,
       myBookingId,
@@ -88,22 +88,23 @@ export class VisitorService {
       .innerJoin(events, eq(eventNotify.eventId, events.id))
       .where(and(eq(eventNotify.userId, userId), inArray(events.status, NOTIFY_LIST_STATUSES)))
       .orderBy(asc(events.startsAt));
-    const counts = await this.queue.waitingCounts(rows.map((row) => row.event.id));
-    return rows.map((row, i) => toSummary(row.event, counts[i]));
+    const sizes = await this.queue.queueSizes(rows.map((row) => row.event.id));
+    return rows.map((row, i) => toSummary(row.event, sizes[i]));
   }
 }
 
-function summaryOf(event: PublicEvent, inQueue: number): EventSummary {
+/** The cached event with its line. The status comes from Redis when it has one: the cache can be up to 5 minutes old. */
+function summaryOf(event: PublicEvent, size: QueueSize | undefined): EventSummary {
+  const status = size?.status && size.status !== 'draft' ? size.status : event.status;
   return {
     id: event.id,
     code: event.code,
     name: event.name,
     venue: event.place,
     startsAt: event.startsAt,
-    status: event.status,
-    inQueue,
-    // TODO(F4): the pace from stats:{id}.
-    estWaitMinutes: 0,
+    status,
+    inQueue: size?.inQueue ?? 0,
+    estWaitMinutes: size ? estWaitMinutes(size, event.minPerPerson) : 0,
     maxGroupSize: event.maxPartySize,
     ...(event.queueOpensAt && { queueOpensAt: event.queueOpensAt }),
   };

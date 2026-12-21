@@ -38,6 +38,8 @@ export const EnvSchema = z.object({
    * production the real SQS queue URL (credentials come from the server's AWS role, never from .env).
    */
   SQS_PERSIST_BOOKING_URL: z.url().default('http://localhost:9324/000000000000/persist-booking'),
+  /** SQS queue for `booking-status` jobs (called, served, …). Same rules as SQS_PERSIST_BOOKING_URL. */
+  SQS_BOOKING_STATUS_URL: z.url().default('http://localhost:9324/000000000000/booking-status'),
   AWS_REGION: z.string().min(1).default('ap-south-1'),
 })
   .refine((env) => env.NODE_ENV !== 'production' || env.RESEND_API_KEY, {
@@ -51,6 +53,10 @@ export const EnvSchema = z.object({
   .refine((env) => env.NODE_ENV !== 'production' || !isLocalUrl(env.SQS_PERSIST_BOOKING_URL), {
     path: ['SQS_PERSIST_BOOKING_URL'],
     message: 'SQS_PERSIST_BOOKING_URL must be the real SQS queue URL in production',
+  })
+  .refine((env) => env.NODE_ENV !== 'production' || !isLocalUrl(env.SQS_BOOKING_STATUS_URL), {
+    path: ['SQS_BOOKING_STATUS_URL'],
+    message: 'SQS_BOOKING_STATUS_URL must be the real SQS queue URL in production',
   });
 export type Env = z.infer<typeof EnvSchema>;
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BOOKING_STATUSES, isActiveBooking, nextBookingStatus } from "../src/booking-lifecycle.ts";
+import { BOOKING_STATUSES, canBecome, isActiveBooking, nextBookingStatus } from "../src/booking-lifecycle.ts";
 
 describe("nextBookingStatus", () => {
   it("goes waiting -> called -> served", () => {
@@ -32,5 +32,17 @@ describe("nextBookingStatus", () => {
 describe("isActiveBooking", () => {
   it("is true only while waiting or called", () => {
     expect(BOOKING_STATUSES.filter(isActiveBooking)).toEqual(["waiting", "called"]);
+  });
+});
+
+describe("canBecome", () => {
+  it("allows only forward steps: called after waiting, served only after called", () => {
+    expect(canBecome("waiting", "called")).toBe(true);
+    expect(canBecome("called", "served")).toBe(true);
+    expect(canBecome("waiting", "served")).toBe(false);
+    expect(canBecome("waiting", "no_show")).toBe(true);
+    expect(canBecome("called", "left")).toBe(true);
+    expect(canBecome("served", "left")).toBe(false);
+    expect(canBecome("called", "called")).toBe(false);
   });
 });

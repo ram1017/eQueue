@@ -15,6 +15,7 @@ describe('validateEnv', () => {
       WEB_ORIGINS: ['http://localhost:3000'],
       EMAIL_FROM: 'eQueue <onboarding@resend.dev>',
       SQS_PERSIST_BOOKING_URL: 'http://localhost:9324/000000000000/persist-booking',
+      SQS_BOOKING_STATUS_URL: 'http://localhost:9324/000000000000/booking-status',
       AWS_REGION: 'ap-south-1',
     });
   });
@@ -23,7 +24,10 @@ describe('validateEnv', () => {
     const production = { ...valid, NODE_ENV: 'production', RESEND_API_KEY: 're_x', EMAIL_FROM: 'eQueue <no-reply@equeue.in>' };
     expect(() => validateEnv(production)).toThrow(/SQS_PERSIST_BOOKING_URL/);
     const realQueue = 'https://sqs.ap-south-1.amazonaws.com/123456789012/persist-booking';
-    expect(validateEnv({ ...production, SQS_PERSIST_BOOKING_URL: realQueue }).SQS_PERSIST_BOOKING_URL).toBe(realQueue);
+    expect(() => validateEnv({ ...production, SQS_PERSIST_BOOKING_URL: realQueue })).toThrow(/SQS_BOOKING_STATUS_URL/);
+    const realStatusQueue = 'https://sqs.ap-south-1.amazonaws.com/123456789012/booking-status';
+    const env = validateEnv({ ...production, SQS_PERSIST_BOOKING_URL: realQueue, SQS_BOOKING_STATUS_URL: realStatusQueue });
+    expect(env.SQS_PERSIST_BOOKING_URL).toBe(realQueue);
   });
 
   it('turns PORT text into a number', () => {
@@ -78,6 +82,7 @@ describe('validateEnv', () => {
       RESEND_API_KEY: 're_123',
       EMAIL_FROM: 'eQueue <no-reply@equeue.in>',
       SQS_PERSIST_BOOKING_URL: 'https://sqs.ap-south-1.amazonaws.com/123456789012/persist-booking',
+      SQS_BOOKING_STATUS_URL: 'https://sqs.ap-south-1.amazonaws.com/123456789012/booking-status',
     });
     expect(env.EMAIL_FROM).toBe('eQueue <no-reply@equeue.in>');
   });

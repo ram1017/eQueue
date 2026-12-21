@@ -2,17 +2,9 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { type PersistBookingJob, PersistBookingJobSchema } from '@equeue/contracts';
 import { and, bookings, type DbHandle, eq, eventNotify, type NewBooking, or } from '@equeue/db';
 import { DB_HANDLE } from '../database.js';
+import { type BatchResult, describe, parseJob, type QueueRecord } from './batch.js';
 
-/** One message from the queue: its id (to report failures) and its body. */
-export interface QueueRecord {
-  id: string;
-  body: string;
-}
-
-/** Ids of the records that failed: SQS delivers them again, and after 5 tries moves them to the dead-letter queue. */
-export interface BatchResult {
-  failedIds: string[];
-}
+export type { BatchResult, QueueRecord };
 
 /**
  * Queue `persist-booking`: saves bookings the API's join script accepted. Idempotent: the row's id is the booking id the
@@ -31,7 +23,7 @@ export class PersistBookingHandler {
     const failedIds: string[] = [];
     const jobs: { id: string; job: PersistBookingJob }[] = [];
     for (const record of records) {
-      const job = parse(record.body);
+      const job = parseJob(record.body, PersistBookingJobSchema);
       if (job) jobs.push({ id: record.id, job });
       else {
         // Will never succeed; failing it lets it reach the dead-letter queue for a person to look at.
@@ -75,23 +67,4 @@ export class PersistBookingHandler {
         .where(or(...jobs.map((job) => and(eq(eventNotify.userId, job.userId), eq(eventNotify.eventId, job.eventId)))));
     });
   }
-}
-
-function parse(body: string): PersistBookingJob | null {
-  try {
-    const result = PersistBookingJobSchema.safeParse(JSON.parse(body));
-    return result.success ? result.data : null;
-  } catch {
-    return null;
-  }
-}
-
-/** The Postgres error code and constraint when there is one (Drizzle wraps the driver's error in `cause`). */
-function describe(error: unknown): string {
-  for (let current = error; typeof current === 'object' && current !== null; ) {
-    const { code, constraint } = current as { code?: unknown; constraint?: unknown };
-    if (typeof code === 'string') return `${code}${typeof constraint === 'string' ? ` ${constraint}` : ''}`;
-    current = (current as { cause?: unknown }).cause;
-  }
-  return error instanceof Error ? error.message : 'unknown error';
 }

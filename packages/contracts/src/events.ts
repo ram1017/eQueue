@@ -119,17 +119,25 @@ export const HostQueueEntrySchema = z.object({
 });
 export type HostQueueEntry = z.infer<typeof HostQueueEntrySchema>;
 
+/** The party the host called and is serving now ("Your turn" on their phone). */
+export const HostServingSchema = HostQueueEntrySchema.omit({ position: true }).extend({ calledAt: IsoDateTimeSchema });
+export type HostServing = z.infer<typeof HostServingSchema>;
+
 /**
  * `GET /me/events/:id`: everything the host sees for one event: the form's details and, once the queue is open, the queue.
- * Host actions: `POST /events/:id/open-queue`, `POST /events/:id/start`, `POST /events/:id/next` (serve the first),
- * `POST /events/:id/queue/:bookingId/remove`. Each answers with this shape.
+ * Host actions: `POST /events/:id/open-queue`, `POST /events/:id/start` (open → live), `POST /events/:id/next` (the
+ * party being served is done, the first in line is called), `POST /events/:id/queue/:bookingId/remove`. Each answers
+ * with this shape. Refused steps: 409 `INVALID_TRANSITION` (wrong status), 409 `QUEUE_EMPTY` (Next with nobody to serve).
  */
 export const HostEventSchema = EventSummarySchema.extend({
   lat: z.number().optional(),
   lng: z.number().optional(),
   description: z.string().optional(),
   minPerPerson: z.number().int().positive().optional(),
+  /** The waiting line, next up first (the party being served is not in it). */
   queue: z.array(HostQueueEntrySchema),
+  /** While live: the party called by the last Next, or null. Absent before the event goes live. */
+  nowServing: HostServingSchema.nullable().optional(),
 });
 export type HostEvent = z.infer<typeof HostEventSchema>;
 
@@ -151,7 +159,14 @@ export type EventPage = z.infer<typeof EventPageSchema>;
  * Stable error codes of the event routes: `STARTS_IN_PAST` (400, start time not in the future by the API clock),
  * `EVENT_NOT_FOUND` (404, no such event or not yours), `NOT_A_DRAFT` (409, only drafts can be edited).
  */
-export const EventErrorCodeSchema = z.enum(["STARTS_IN_PAST", "EVENT_NOT_FOUND", "NOT_A_DRAFT", "NOTIFY_NOT_ALLOWED"]);
+export const EventErrorCodeSchema = z.enum([
+  "STARTS_IN_PAST",
+  "EVENT_NOT_FOUND",
+  "NOT_A_DRAFT",
+  "NOTIFY_NOT_ALLOWED",
+  "INVALID_TRANSITION",
+  "QUEUE_EMPTY",
+]);
 export type EventErrorCode = z.infer<typeof EventErrorCodeSchema>;
 
 /**

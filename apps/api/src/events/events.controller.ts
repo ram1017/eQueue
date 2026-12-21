@@ -48,6 +48,24 @@ export class EventsController {
     return this.events.updateDraft(user.id, id, body);
   }
 
+  @Post('events/:id/start')
+  @HttpCode(200)
+  @ApiOkResponse({ description: 'HostEvent: now live; Next calls people one by one' })
+  @ApiNotFoundResponse({ description: 'EVENT_NOT_FOUND: no such event, or not yours' })
+  @ApiConflictResponse({ description: 'INVALID_TRANSITION: only a queued (open) event can be started' })
+  start(@CurrentUser() user: User, @Param('id', ParseUUIDPipe) id: string): Promise<HostEvent> {
+    return this.events.start(user.id, id);
+  }
+
+  @Post('events/:id/next')
+  @HttpCode(200)
+  @ApiOkResponse({ description: 'HostEvent: the party served is done, the first in line is called (nowServing)' })
+  @ApiNotFoundResponse({ description: 'EVENT_NOT_FOUND: no such event, or not yours' })
+  @ApiConflictResponse({ description: 'INVALID_TRANSITION (not live) or QUEUE_EMPTY (nobody to serve or call)' })
+  next(@CurrentUser() user: User, @Param('id', ParseUUIDPipe) id: string): Promise<HostEvent> {
+    return this.events.next(user.id, id);
+  }
+
   @Get('me/events')
   @ApiOkResponse({ description: 'EventList: your events, drafts included, soonest first' })
   mine(@CurrentUser() user: User): Promise<EventSummary[]> {
@@ -55,7 +73,7 @@ export class EventsController {
   }
 
   @Get('me/events/:id')
-  @ApiOkResponse({ description: 'HostEvent: details for the host console (queue empty until F3)' })
+  @ApiOkResponse({ description: 'HostEvent: details for the host console, with the first 100 waiting and nowServing' })
   @ApiNotFoundResponse({ description: 'EVENT_NOT_FOUND: no such event, or not yours' })
   one(@CurrentUser() user: User, @Param('id', ParseUUIDPipe) id: string): Promise<HostEvent> {
     return this.events.getForHost(user.id, id);

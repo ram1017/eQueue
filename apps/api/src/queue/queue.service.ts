@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { EventLifecycleStatus } from '@equeue/domain';
+import { type BookingLifecycleStatus, type EventLifecycleStatus, isActiveBooking, nextPace } from '@equeue/domain';
 import { RedisService } from '../redis/redis.service.js';
 import { queueKeys } from './queue-keys.js';
 
@@ -22,12 +22,49 @@ redis.call('HSET', KEYS[2], ARGV[1], ARGV[2])
 return { 'OK', seq, redis.call('ZRANK', KEYS[3], ARGV[1]) }
 `;
 
+/**
+ * The host's "Next", in ONE atomic step: the party being served is done (it leaves `called` and `ub`, so the person
+ * may join again), and the first in line is called. Only while live (`acceptsServing` in @equeue/domain).
+ * KEYS: stats, queue, party, ub, called. ARGV: now (epoch ms).
+ * Answers { 'OK', served bookingId, served partySize, previous Next time, called bookingId } ('' when none),
+ * or { 'INVALID_TRANSITION' } / { 'QUEUE_EMPTY' }.
+ */
+const NEXT_SCRIPT = `
+if redis.call('HGET', KEYS[1], 'status') ~= 'live' then return { 'INVALID_TRANSITION' } end
+local served = redis.call('HMGET', KEYS[5], 'bookingId', 'userId', 'partySize')
+local head = redis.call('ZPOPMIN', KEYS[2])
+if not served[1] and #head == 0 then return { 'QUEUE_EMPTY' } end
+local previous = redis.call('HGET', KEYS[1], 'last_at') or ''
+if served[2] then redis.call('HDEL', KEYS[4], served[2]) end
+redis.call('DEL', KEYS[5])
+local calledId = ''
+if #head > 0 then
+  local userId = head[1]
+  calledId = redis.call('HGET', KEYS[4], userId) or ''
+  local size = redis.call('HGET', KEYS[3], userId) or '1'
+  redis.call('HDEL', KEYS[3], userId)
+  redis.call('HSET', KEYS[5], 'bookingId', calledId, 'userId', userId, 'partySize', size, 'calledAt', ARGV[1])
+end
+redis.call('HSET', KEYS[1], 'last_at', ARGV[1])
+return { 'OK', served[1] or '', served[3] or '', previous, calledId }
+`;
+
 export type JoinOutcome =
   | { ok: true; seq: number; ahead: number }
   | { ok: false; code: 'EVENT_NOT_OPEN' | 'PARTY_TOO_LARGE' }
   | { ok: false; code: 'ALREADY_IN_QUEUE'; bookingId: string };
 
-/** What Redis keeps about an active booking (`booking:{id}`), so it can be read before the worker saves the row. */
+export type NextOutcome =
+  | {
+      ok: true;
+      served: { bookingId: string; partySize: number } | null;
+      /** When the previous Next was pressed (epoch ms): the served party was called then. */
+      previousNextAt: number | null;
+      calledBookingId: string | null;
+    }
+  | { ok: false; code: 'INVALID_TRANSITION' | 'QUEUE_EMPTY' };
+
+/** What Redis keeps about a booking (`booking:{id}`), so it can be read before the worker saves the row. */
 export interface LiveBooking {
   eventId: string;
   userId: string;
@@ -35,15 +72,45 @@ export interface LiveBooking {
   seq: number;
   joinedAt: string;
   aheadAtJoin: number;
+  status: BookingLifecycleStatus;
 }
 
-/** One waiting party, in order, for the host's view. */
+/** The party the host called and is serving now. */
+export interface ServingParty {
+  bookingId: string;
+  userId: string;
+  partySize: number;
+  calledAt: string;
+}
+
+/** One waiting party, in order. */
 export interface WaitingParty {
   userId: string;
   bookingId: string;
   partySize: number;
-  joinedAt: string;
 }
+
+/** How long one event's line is. */
+export interface QueueSize {
+  inQueue: number;
+  /** Learned minutes per person; `null` before the first serve when the host gave no figure. */
+  minPerPerson: number | null;
+  /** The status in Redis: it changes there and in Postgres together, but cached copies of the event can lag. */
+  status: EventLifecycleStatus | null;
+}
+
+/** Everything needed to compute positions and waits in one event. */
+export interface LiveState {
+  eventStatus: EventLifecycleStatus | null;
+  /** Minutes per person: learned from serves, or the host's own figure until then. */
+  minPerPerson: number | null;
+  serving: ServingParty | null;
+  /** The waiting line in order: all of it, or up to and including one person (see `liveState`). */
+  waiting: WaitingParty[];
+}
+
+/** A finished booking's Redis record stays this long; then Postgres (already updated by the worker) answers. */
+const FINISHED_BOOKING_TTL_SECONDS = 24 * 60 * 60;
 
 /** The live queue in Redis. Postgres is the record; position is always the Redis rank and is never stored. */
 @Injectable()
@@ -51,11 +118,20 @@ export class QueueService {
   constructor(@Inject(RedisService) private readonly redis: RedisService) {}
 
   /**
-   * Puts the event's status in `stats:{eventId}` if Redis does not have it yet (a new event, or Redis lost its data).
-   * Never overwrites: status changes (F5) write it themselves.
+   * Puts the event's status (and the host's minutes per person, as the first pace) in `stats:{eventId}` if Redis does
+   * not have them yet: a new event, or Redis lost its data. Never overwrites: status changes write it themselves.
    */
-  async ensureStatus(eventId: string, status: EventLifecycleStatus): Promise<void> {
-    await this.redis.client.hsetnx(queueKeys.stats(eventId), 'status', status);
+  async ensureStatus(eventId: string, status: EventLifecycleStatus, minPerPerson: number | null): Promise<void> {
+    const pipeline = this.redis.client.pipeline().hsetnx(queueKeys.stats(eventId), 'status', status);
+    if (minPerPerson !== null) pipeline.hsetnx(queueKeys.stats(eventId), 'avg_min', String(minPerPerson));
+    await pipeline.exec();
+  }
+
+  /** A status change the host made (Postgres already has it). */
+  async setStatus(eventId: string, status: EventLifecycleStatus, minPerPerson: number | null): Promise<void> {
+    const pipeline = this.redis.client.pipeline().hset(queueKeys.stats(eventId), 'status', status);
+    if (minPerPerson !== null) pipeline.hsetnx(queueKeys.stats(eventId), 'avg_min', String(minPerPerson));
+    await pipeline.exec();
   }
 
   async join(args: { eventId: string; userId: string; bookingId: string; partySize: number; maxPartySize: number }): Promise<JoinOutcome> {
@@ -80,6 +156,48 @@ export class QueueService {
     throw new Error(`Unexpected join reply: ${code}`);
   }
 
+  /** The host's Next. See NEXT_SCRIPT. */
+  async next(eventId: string, nowMs: number): Promise<NextOutcome> {
+    const reply = (await this.redis.client.eval(
+      NEXT_SCRIPT,
+      5,
+      queueKeys.stats(eventId),
+      queueKeys.queue(eventId),
+      queueKeys.party(eventId),
+      queueKeys.userBooking(eventId),
+      queueKeys.called(eventId),
+      nowMs,
+    )) as string[];
+    const [code, servedId, servedSize, previous, calledId] = reply;
+    if (code === 'INVALID_TRANSITION' || code === 'QUEUE_EMPTY') return { ok: false, code };
+    if (code !== 'OK') throw new Error(`Unexpected next reply: ${code}`);
+    return {
+      ok: true,
+      served: servedId ? { bookingId: servedId, partySize: Number(servedSize) || 1 } : null,
+      previousNextAt: previous ? Number(previous) : null,
+      calledBookingId: calledId || null,
+    };
+  }
+
+  /**
+   * Learns from one serve: it took `minutes` for a party of `partySize` (domain `nextPace`). Read and write are two
+   * steps: two hosts pressing Next in the same millisecond can lose one sample, which only nudges an estimate.
+   */
+  async recordServe(eventId: string, minutes: number, partySize: number): Promise<void> {
+    const current = await this.redis.client.hget(queueKeys.stats(eventId), 'avg_min');
+    const pace = nextPace(current === null ? null : Number(current), minutes / Math.max(partySize, 1));
+    await this.redis.client
+      .pipeline()
+      .hset(queueKeys.stats(eventId), 'avg_min', String(pace))
+      .hincrby(queueKeys.stats(eventId), 'samples', 1)
+      .exec();
+  }
+
+  /** Tells every API instance (and through them every open tracker) that this event's line changed. */
+  async publish(eventId: string): Promise<void> {
+    await this.redis.client.publish(queueKeys.live(eventId), 'changed');
+  }
+
   /** Written right after a successful join. Not part of the script: its key has no event hash tag. */
   async saveLiveBooking(bookingId: string, booking: LiveBooking): Promise<void> {
     await this.redis.client.hset(queueKeys.booking(bookingId), {
@@ -88,6 +206,13 @@ export class QueueService {
       seq: String(booking.seq),
       aheadAtJoin: String(booking.aheadAtJoin),
     });
+  }
+
+  /** A booking's new status in its Redis record. A finished one expires after a day (Postgres has it by then). */
+  async markBooking(bookingId: string, status: BookingLifecycleStatus): Promise<void> {
+    const pipeline = this.redis.client.pipeline().hset(queueKeys.booking(bookingId), 'status', status);
+    if (!isActiveBooking(status)) pipeline.expire(queueKeys.booking(bookingId), FINISHED_BOOKING_TTL_SECONDS);
+    await pipeline.exec();
   }
 
   async liveBooking(bookingId: string): Promise<LiveBooking | null> {
@@ -100,39 +225,73 @@ export class QueueService {
       seq: Number(hash.seq),
       joinedAt: hash.joinedAt ?? '',
       aheadAtJoin: Number(hash.aheadAtJoin),
+      status: (hash.status as BookingLifecycleStatus | undefined) ?? 'waiting',
     };
   }
 
-  /** Parties ahead of this person, or `null` when they are not waiting in this queue. */
-  async ahead(eventId: string, userId: string): Promise<number | null> {
-    return this.redis.client.zrank(queueKeys.queue(eventId), userId);
-  }
-
-  /** `ahead` and the join-time numbers for several bookings in one round trip. */
-  async aheadMany(
-    bookings: { bookingId: string; eventId: string; userId: string }[],
-  ): Promise<{ ahead: number | null; aheadAtJoin: number | null }[]> {
-    if (!bookings.length) return [];
+  /** Several bookings' statuses at once (`null` when Redis has no record). */
+  async liveStatuses(bookingIds: string[]): Promise<(BookingLifecycleStatus | null)[]> {
+    if (!bookingIds.length) return [];
     const pipeline = this.redis.client.pipeline();
-    for (const booking of bookings) {
-      pipeline.zrank(queueKeys.queue(booking.eventId), booking.userId);
-      pipeline.hget(queueKeys.booking(booking.bookingId), 'aheadAtJoin');
-    }
+    for (const id of bookingIds) pipeline.hget(queueKeys.booking(id), 'status');
     const replies = (await pipeline.exec()) ?? [];
-    return bookings.map((_, i) => {
-      const ahead = replies[2 * i]?.[1] as number | null;
-      const atJoin = replies[2 * i + 1]?.[1] as string | null;
-      return { ahead: ahead ?? null, aheadAtJoin: atJoin === null || atJoin === undefined ? null : Number(atJoin) };
-    });
+    return bookingIds.map((_, i) => (replies[i]?.[1] as BookingLifecycleStatus | null | undefined) ?? null);
   }
 
-  /** People waiting in each event, in one round trip. */
-  async waitingCounts(eventIds: string[]): Promise<number[]> {
+  /**
+   * The event's line, for positions and waits: up to and including one person (none of it when they are not waiting;
+   * what one tracker needs), the first `first` parties (the host's list), or all of it (every tracker of the event).
+   */
+  async liveState(eventId: string, upto: { userId: string } | { first: number } | 'all'): Promise<LiveState> {
+    const client = this.redis.client;
+    const [[status, avgMin], serving, last] = await Promise.all([
+      client.hmget(queueKeys.stats(eventId), 'status', 'avg_min'),
+      client.hgetall(queueKeys.called(eventId)),
+      upto === 'all'
+        ? Promise.resolve(-1)
+        : 'userId' in upto
+          ? client.zrank(queueKeys.queue(eventId), upto.userId)
+          : Promise.resolve(upto.first - 1),
+    ]);
+    // ZRANGE 0 -1 is the whole line; any other end below 0 (a rank of null, or `first: 0`) means none of it.
+    const none = last === null || (last < 0 && upto !== 'all');
+    const userIds = none ? [] : await client.zrange(queueKeys.queue(eventId), 0, last);
+    const [sizes, bookingIds] = userIds.length
+      ? await Promise.all([
+          client.hmget(queueKeys.party(eventId), ...userIds),
+          client.hmget(queueKeys.userBooking(eventId), ...userIds),
+        ])
+      : [[], []];
+    return {
+      eventStatus: (status as EventLifecycleStatus | null) ?? null,
+      minPerPerson: avgMin === null || avgMin === undefined ? null : Number(avgMin),
+      serving:
+        serving.bookingId && serving.userId
+          ? {
+              bookingId: serving.bookingId,
+              userId: serving.userId,
+              partySize: Number(serving.partySize) || 1,
+              calledAt: new Date(Number(serving.calledAt)).toISOString(),
+            }
+          : null,
+      waiting: userIds.map((userId, i) => ({ userId, bookingId: bookingIds[i] ?? '', partySize: Number(sizes[i]) || 1 })),
+    };
+  }
+
+  /** Parties waiting and the learned pace of each event, in one round trip. */
+  async queueSizes(eventIds: string[]): Promise<QueueSize[]> {
     if (!eventIds.length) return [];
     const pipeline = this.redis.client.pipeline();
-    for (const id of eventIds) pipeline.zcard(queueKeys.queue(id));
+    for (const id of eventIds) pipeline.zcard(queueKeys.queue(id)).hmget(queueKeys.stats(id), 'status', 'avg_min');
     const replies = (await pipeline.exec()) ?? [];
-    return eventIds.map((_, i) => Number(replies[i]?.[1] ?? 0));
+    return eventIds.map((_, i) => {
+      const [status, pace] = (replies[2 * i + 1]?.[1] as (string | null)[] | undefined) ?? [];
+      return {
+        inQueue: Number(replies[2 * i]?.[1] ?? 0),
+        minPerPerson: typeof pace === 'string' ? Number(pace) : null,
+        status: (status as EventLifecycleStatus | null | undefined) ?? null,
+      };
+    });
   }
 
   /** The person's active booking in this event, if any. */
@@ -140,23 +299,15 @@ export class QueueService {
     return this.redis.client.hget(queueKeys.userBooking(eventId), userId);
   }
 
-  /** The first `limit` waiting parties, next up first. */
-  async waitingParties(eventId: string, limit: number): Promise<WaitingParty[]> {
-    const userIds = await this.redis.client.zrange(queueKeys.queue(eventId), 0, limit - 1);
-    if (!userIds.length) return [];
-    const [bookingIds, sizes] = await Promise.all([
-      this.redis.client.hmget(queueKeys.userBooking(eventId), ...userIds),
-      this.redis.client.hmget(queueKeys.party(eventId), ...userIds),
-    ]);
+  /** When each waiting booking joined (for the host's list), in one round trip. */
+  async joinedAt(bookingIds: string[]): Promise<string[]> {
+    if (!bookingIds.length) return [];
     const pipeline = this.redis.client.pipeline();
-    for (const bookingId of bookingIds) pipeline.hget(queueKeys.booking(bookingId ?? ''), 'joinedAt');
-    const joined = (await pipeline.exec()) ?? [];
-    return userIds.flatMap((userId, i) => {
-      const bookingId = bookingIds[i];
-      // A member without a booking id would be a broken entry; skip it rather than show a party nobody can act on.
-      if (!bookingId) return [];
-      const joinedAt = joined[i]?.[1];
-      return [{ userId, bookingId, partySize: Number(sizes[i] ?? 1), joinedAt: typeof joinedAt === 'string' ? joinedAt : '' }];
+    for (const id of bookingIds) pipeline.hget(queueKeys.booking(id), 'joinedAt');
+    const replies = (await pipeline.exec()) ?? [];
+    return bookingIds.map((_, i) => {
+      const value = replies[i]?.[1];
+      return typeof value === 'string' ? value : '';
     });
   }
 }

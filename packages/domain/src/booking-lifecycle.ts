@@ -27,6 +27,11 @@ export function nextBookingStatus(status: BookingLifecycleStatus, action: Bookin
   return step.from.includes(status) ? step.to : null;
 }
 
+/** Whether some action moves a booking from `from` to `to` (e.g. waiting → called, called → served). */
+export function canBecome(from: BookingLifecycleStatus, to: BookingLifecycleStatus): boolean {
+  return Object.values(STEPS).some((step) => step.to === to && step.from.includes(from));
+}
+
 /** Still in the line (waiting or called): it has a Redis rank and shows under Upcoming. */
 export function isActiveBooking(status: BookingLifecycleStatus): boolean {
   return (ACTIVE as readonly BookingLifecycleStatus[]).includes(status);

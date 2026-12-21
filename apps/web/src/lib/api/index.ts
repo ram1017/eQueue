@@ -28,7 +28,7 @@ import { connection } from "next/server";
 import { cache } from "react";
 import { ApiRequestError, JoinRefused } from "./errors";
 import { buildMockData } from "./mocks/data";
-import { advanceMockEvent, removeFromMockQueue, serveNextMock } from "./mocks/store";
+import { advanceMockEvent, removeFromMockQueue } from "./mocks/store";
 import { selectDiscover, selectEvents } from "./mocks/queries";
 import { leaveMockQueue, mockPublicEvents, visitorBookings } from "./mocks/visitor-store";
 import { serverGet, serverSend } from "./server";
@@ -39,7 +39,7 @@ import { serverGet, serverSend } from "./server";
  * Mock data until each slice's endpoint lands: each function then `fetch`es the real endpoint and parses the response
  * with the same schema, so no screen changes. Real so far: `getMe` (F1); `getMyEvents`, `getHostedEvent`, `createEvent`,
  * `updateDraft` (F2); `getEventPage`, `joinQueue`, `getBooking`, `getMyBookings`, `setEventNotify`, `getNotifyEvents`
- * (F3). Client components use `./browser`.
+ * (F3); `startEvent`, `serveNext` and the live tracker stream (F4). Client components use `./browser`.
  */
 
 /**
@@ -192,14 +192,32 @@ export async function openEventQueue(eventId: string): Promise<HostEvent> {
   return hostResult(advanceMockEvent(await getRequestTime(), eventId, "openQueue"), "This queue cannot be opened now");
 }
 
-/** `POST /events/:id/start`: a queued event starts serving. TODO(F5). */
-export async function startEvent(eventId: string): Promise<HostEvent> {
-  return hostResult(advanceMockEvent(await getRequestTime(), eventId, "start"), "This event cannot be started now");
+/** What the host sees when the API refuses a step (409). */
+const HOST_REFUSALS: Record<string, string> = {
+  INVALID_TRANSITION: "That step does not fit the event's status now",
+  QUEUE_EMPTY: "Nobody is waiting",
+};
+
+/** A host step on the API: a 409 becomes a `HostActionError` with a message for the host. */
+async function hostStep(path: string): Promise<HostEvent> {
+  try {
+    return HostEventSchema.parse(await serverSend("POST", path));
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 409) {
+      throw new HostActionError(HOST_REFUSALS[error.code] ?? error.message);
+    }
+    throw error;
+  }
 }
 
-/** `POST /events/:id/next`: the first party has been served. TODO(F5). */
+/** `POST /events/:id/start`: a queued event starts serving. */
+export async function startEvent(eventId: string): Promise<HostEvent> {
+  return hostStep(`/events/${eventId}/start`);
+}
+
+/** `POST /events/:id/next`: the party being served is done, and the first in line is called. */
 export async function serveNext(eventId: string): Promise<HostEvent> {
-  return hostResult(serveNextMock(await getRequestTime(), eventId), "Nobody to serve");
+  return hostStep(`/events/${eventId}/next`);
 }
 
 /** `POST /events/:id/queue/:bookingId/remove`: take one party out of the line. TODO(F5). */

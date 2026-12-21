@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import type { INestApplicationContext } from '@nestjs/common';
 import { AppModule } from './app.module.js';
+import { BookingStatusHandler } from './handlers/booking-status.js';
 import { PersistBookingHandler } from './handlers/persist-booking.js';
 
 /** The part of Lambda's SQS event the worker reads (written out here instead of adding @types/aws-lambda). */
@@ -17,11 +18,21 @@ export interface SqsBatchResponse {
 /** Built once per Lambda container and reused across invocations, so the database pool is reused too. */
 let context: Promise<INestApplicationContext> | undefined;
 
-/** Lambda entry for the `persist-booking` queue. Deploy setup comes with hardening. */
-export async function handler(event: SqsEvent): Promise<SqsBatchResponse> {
+function app(): Promise<INestApplicationContext> {
   context ??= NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn', 'log'] });
-  const persist = (await context).get(PersistBookingHandler);
-  return toBatchResponse(await persist.handle(event.Records.map((record) => ({ id: record.messageId, body: record.body }))));
+  return context;
+}
+
+const recordsOf = (event: SqsEvent) => event.Records.map((record) => ({ id: record.messageId, body: record.body }));
+
+/** Lambda entry for the `persist-booking` queue (handler `lambda.handler`). Deploy setup comes with hardening. */
+export async function handler(event: SqsEvent): Promise<SqsBatchResponse> {
+  return toBatchResponse(await (await app()).get(PersistBookingHandler).handle(recordsOf(event)));
+}
+
+/** Lambda entry for the `booking-status` queue (handler `lambda.bookingStatusHandler`). */
+export async function bookingStatusHandler(event: SqsEvent): Promise<SqsBatchResponse> {
+  return toBatchResponse(await (await app()).get(BookingStatusHandler).handle(recordsOf(event)));
 }
 
 export function toBatchResponse(result: { failedIds: string[] }): SqsBatchResponse {

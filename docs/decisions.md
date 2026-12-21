@@ -2,10 +2,15 @@
 
 | Decision | Why | Revisit when |
 |---|---|---|
+| F4 includes the host's Start and Next (2026-12-21) | Without them nothing moves on the live tracker; pause, resume, close, no-show, remove and the host live feed stay in F5 | - |
+| Status changes reach Postgres through a `booking-status` SQS job; the worker's UPDATE is conditional on the allowed previous status (2026-12-21) | Same path as joins; a repeat or late job does nothing; a job ahead of its insert is retried | - |
+| Pace from the gap between two Nexts, per person, smoothed (`nextPace`: 30% new sample, capped at 3× the pace) (2026-12-21) | No extra host input; a long break counts as at most 3 serves | Hosts double-tap Next often: ignore samples under a few seconds |
+| Live tracker: each API instance re-reads the whole line once per change and fans out to its own streams (2026-12-21) | One Redis read per change per instance, however many trackers are open | Very long lines (10K+): read only up to the deepest tracker on the instance (ranks only fall) |
+| SSE ownership check in a guard, not the handler (2026-12-21) | With a global interceptor, Nest sends the 200 headers before an async `@Sse()` handler can fail, so a 404 would arrive as an empty stream | - |
 | Local SQS is ElasticMQ in docker compose; `@aws-sdk/client-sqs` in api and worker; Lambda types written by hand (2026-12-21) | Same SQS API locally and in production, no account needed, starts in a second | We need other AWS services locally: LocalStack |
 | A failed SQS send after a successful join still answers 201 and logs an error (2026-12-21) | Redis already gave the person their place; refusing would be worse than a missing row, which reconcile restores | Alarms show sends failing: add a retry outbox |
 | `booking:{bookingId}` hash instead of `bk:{eventId}`; event keys use the `{eventId}` hash tag (2026-12-21) | `GET /bookings/:id` arrives without the event id; hash tags keep the scripts cluster-ready at no cost | - |
-| F3 includes basic `GET /bookings/:id` and `GET /me/bookings` (no SSE, no ETA) (2026-12-21) | Without them a real join leads to a tracker that cannot find the booking | - |
+| F3 includes basic `GET /bookings/:id` and `GET /me/bookings` (no SSE, no ETA; both added in F4) (2026-12-21) | Without them a real join leads to a tracker that cannot find the booking | - |
 | Rate limits per account and per IP, all in `packages/domain/src/rate-limits.ts`; per-IP limits about 10x wider (2026-12-20) | Venue Wi-Fi and carrier NAT put many people behind one IP; every account is a verified phone or email | Real traffic shows abuse or false refusals |
 | Serving: one Next button (serve the called person, call the next) plus No-show; no skip; paused accepts joins; close ends the line as `left` (2026-12-20) | One tap per person for the host, and a "Your turn" moment for the visitor | Hosts want to serve without calling first |
 | Join by code `POST /events/by-code/:code/bookings`; one event cache `event:{code}` (2026-12-20) | Same cache key as the event page, no second cache to keep in step | - |

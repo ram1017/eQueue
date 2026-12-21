@@ -2,12 +2,22 @@ import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import type { BookingEvent, BookingSummary, BookingTab } from '@equeue/contracts';
 import { and, asc, type Booking, bookings, type DbHandle, desc, eq, type Event, events, inArray } from '@equeue/db';
-import { BOOKING_STATUSES, isActiveBooking, isEventCode, JOIN_LIMITS, normalizeEventCode, uuidv7 } from '@equeue/domain';
+import {
+  BOOKING_STATUSES,
+  type BookingLifecycleStatus,
+  type EventLifecycleStatus,
+  isActiveBooking,
+  isEventCode,
+  JOIN_LIMITS,
+  normalizeEventCode,
+  uuidv7,
+} from '@equeue/domain';
 import { apiError } from '../common/api-error.js';
 import { DB_HANDLE } from '../database/database.module.js';
 import { EventCacheService, type PublicEvent } from '../events/event-cache.service.js';
 import { JobsService } from '../jobs/jobs.service.js';
-import { QueueService } from '../queue/queue.service.js';
+import { liveNumbers } from '../queue/live-numbers.js';
+import { type LiveBooking, type LiveState, QueueService } from '../queue/queue.service.js';
 import { RateLimitService } from '../redis/rate-limit.service.js';
 
 /** The past tab shows the most recent finished bookings. Paging comes with F6. */
@@ -17,7 +27,7 @@ const ACTIVE_STATUSES = BOOKING_STATUSES.filter(isActiveBooking);
 const FINISHED_STATUSES = BOOKING_STATUSES.filter((status) => !isActiveBooking(status));
 
 /**
- * Joining a queue and reading your bookings (F3). The join answers from Redis alone; the worker writes the Postgres row
+ * Joining a queue and reading your bookings (F3), with live numbers (F4). The join answers from Redis alone; the worker writes the Postgres row
  * a moment later, from the `persist-booking` job sent after the join script succeeds.
  */
 @Injectable()
@@ -41,21 +51,23 @@ export class BookingsService {
     const event = isEventCode(code) ? await this.eventCache.byCode(code) : null;
     if (!event) throw apiError(HttpStatus.NOT_FOUND, 'EVENT_NOT_FOUND', 'No event has this code.');
 
-    await this.queue.ensureStatus(event.id, event.status);
+    await this.queue.ensureStatus(event.id, event.status, event.minPerPerson);
     const now = Date.now();
     const bookingId = uuidv7(now, randomBytes(10));
     const joinedAt = new Date(now).toISOString();
     const outcome = await this.queue.join({ eventId: event.id, userId, bookingId, partySize, maxPartySize: event.maxPartySize });
     if (!outcome.ok) throw joinRefusal(outcome, event);
 
-    await this.queue.saveLiveBooking(bookingId, {
+    const record: BookingRecord = {
+      id: bookingId,
       eventId: event.id,
       userId,
+      status: 'waiting',
       partySize,
-      seq: outcome.seq,
       joinedAt,
       aheadAtJoin: outcome.ahead,
-    });
+    };
+    await this.queue.saveLiveBooking(bookingId, { ...record, seq: outcome.seq, aheadAtJoin: outcome.ahead });
     try {
       await this.jobs.persistBooking({ bookingId, eventId: event.id, userId, partySize, seq: outcome.seq, joinedAt });
     } catch (error) {
@@ -63,42 +75,25 @@ export class BookingsService {
       // (hardening) finds it; log loudly rather than refuse a place they already have.
       this.logger.error(`persist-booking not sent for booking ${bookingId}: ${(error as Error).message}`);
     }
+    return this.summarize(record, event);
+  }
 
-    return {
-      id: bookingId,
-      status: 'waiting',
-      partySize,
-      joinedAt,
-      event: bookingEventOf(event),
-      ahead: outcome.ahead,
-      etaMinutes: null,
-      aheadAtJoin: outcome.ahead,
-      arriveBy: null,
-    };
+  /** `GET /bookings/:id`. Someone else's booking answers like a missing one. */
+  async getOne(userId: string, bookingId: string): Promise<BookingSummary> {
+    const { record, event } = await this.find(userId, bookingId);
+    return this.summarize(record, event);
   }
 
   /**
-   * `GET /bookings/:id`. An active booking is read from Redis, so it works before the worker has written the row;
-   * a finished one (or one Redis lost) comes from Postgres. Someone else's booking answers like a missing one.
+   * One of this person's bookings and its event, or 404. Redis first, so it works before the worker has written the
+   * row, and its status is ahead of Postgres (the worker saves status changes a moment later). A booking Redis no
+   * longer has (finished over a day ago, or Redis lost it) comes from Postgres.
    */
-  async getOne(userId: string, bookingId: string): Promise<BookingSummary> {
+  async find(userId: string, bookingId: string): Promise<{ record: BookingRecord; event: Event }> {
     const live = await this.queue.liveBooking(bookingId);
     if (live && live.userId === userId) {
       const [event] = await this.handle.db.select().from(events).where(eq(events.id, live.eventId)).limit(1);
-      if (event) {
-        return {
-          id: bookingId,
-          // TODO(F5): 'called' when the host calls this person.
-          status: 'waiting',
-          partySize: live.partySize,
-          joinedAt: live.joinedAt,
-          event: bookingEventOf(event),
-          ahead: await this.queue.ahead(live.eventId, userId),
-          etaMinutes: null,
-          aheadAtJoin: live.aheadAtJoin,
-          arriveBy: null,
-        };
-      }
+      if (event) return { record: { id: bookingId, ...live }, event };
     }
     const [row] = await this.handle.db
       .select()
@@ -107,13 +102,13 @@ export class BookingsService {
       .where(and(eq(bookings.id, bookingId), eq(bookings.userId, userId)))
       .limit(1);
     if (!row) throw apiError(HttpStatus.NOT_FOUND, 'BOOKING_NOT_FOUND', 'No such booking.');
-    const [liveNumbers] = await this.queue.aheadMany(isActiveBooking(row.bookings.status) ? [refOf(row.bookings)] : []);
-    return toBookingSummary(row.bookings, row.events, liveNumbers);
+    return { record: recordOf(row.bookings, null), event: row.events };
   }
 
   /**
    * `GET /me/bookings?tab=`. From Postgres: a booking made a moment ago appears once the worker has saved it
-   * (usually well under a second). Upcoming: soonest joined first; past: latest first.
+   * (usually well under a second). Upcoming: soonest joined first; past: latest first. A booking Redis already knows
+   * has finished (the worker has not saved it yet) is left out of upcoming.
    */
   async listMine(userId: string, tab: BookingTab): Promise<BookingSummary[]> {
     const upcoming = tab === 'upcoming';
@@ -124,13 +119,43 @@ export class BookingsService {
       .where(and(eq(bookings.userId, userId), inArray(bookings.status, upcoming ? ACTIVE_STATUSES : FINISHED_STATUSES)))
       .orderBy(upcoming ? asc(bookings.joinedAt) : desc(bookings.joinedAt))
       .limit(upcoming ? 1000 : PAST_BOOKINGS_LIMIT);
-    const live = await this.queue.aheadMany(upcoming ? rows.map((row) => refOf(row.bookings)) : []);
-    return rows.map((row, i) => toBookingSummary(row.bookings, row.events, live[i]));
+    if (!upcoming) return rows.map((row) => toBookingSummary(recordOf(row.bookings, null), row.events, null, Date.now()));
+    const summaries = await Promise.all(
+      rows.map(async (row) => this.summarize(recordOf(row.bookings, await this.queue.liveBooking(row.bookings.id)), row.events)),
+    );
+    return summaries.filter((summary) => isActiveBooking(summary.status));
+  }
+
+  /** The booking as the contract, with its live numbers while it is active. */
+  async summarize(record: BookingRecord, event: Event | PublicEvent): Promise<BookingSummary> {
+    const state = isActiveBooking(record.status) ? await this.queue.liveState(record.eventId, { userId: record.userId }) : null;
+    return toBookingSummary(record, event, state, Date.now());
   }
 }
 
-function refOf(booking: Booking) {
-  return { bookingId: booking.id, eventId: booking.eventId, userId: booking.userId };
+/** A booking as both Redis and Postgres can give it. */
+export interface BookingRecord {
+  id: string;
+  eventId: string;
+  userId: string;
+  status: BookingLifecycleStatus;
+  partySize: number;
+  joinedAt: string;
+  /** Only Redis keeps it; `null` when it is gone. */
+  aheadAtJoin: number | null;
+}
+
+/** A Postgres row, with the newer status and `aheadAtJoin` from Redis when it still has the booking. */
+function recordOf(booking: Booking, live: LiveBooking | null): BookingRecord {
+  return {
+    id: booking.id,
+    eventId: booking.eventId,
+    userId: booking.userId,
+    status: live?.status ?? booking.status,
+    partySize: booking.partySize,
+    joinedAt: booking.joinedAt.toISOString(),
+    aheadAtJoin: live?.aheadAtJoin ?? null,
+  };
 }
 
 function joinRefusal(outcome: { code: string; bookingId?: string }, event: PublicEvent) {
@@ -146,33 +171,38 @@ function joinRefusal(outcome: { code: string; bookingId?: string }, event: Publi
   }
 }
 
-function bookingEventOf(event: PublicEvent | Event): BookingEvent {
+function bookingEventOf(event: PublicEvent | Event, liveStatus: EventLifecycleStatus | null): BookingEvent {
+  // Redis has a status change first; the event never goes back to draft.
+  const status = liveStatus && liveStatus !== 'draft' ? liveStatus : event.status;
   return {
     id: event.id,
     code: event.code,
     name: event.name,
     venue: event.place,
     startsAt: typeof event.startsAt === 'string' ? event.startsAt : event.startsAt.toISOString(),
-    status: event.status,
+    status,
   };
 }
 
-/** A Postgres booking as the contract. Live numbers only while active; finished bookings have none. */
+/** A booking as the contract. `state` is its event's line (null for a finished booking): it gives the live numbers. */
 export function toBookingSummary(
-  booking: Booking,
-  event: Event,
-  live: { ahead: number | null; aheadAtJoin: number | null } = { ahead: null, aheadAtJoin: null },
+  record: BookingRecord,
+  event: PublicEvent | Event,
+  state: LiveState | null,
+  nowMs: number,
 ): BookingSummary {
-  const active = isActiveBooking(booking.status);
+  const numbers = state
+    ? liveNumbers(state, record.id, record.status, nowMs)
+    : { status: record.status, ahead: null, etaMinutes: null, arriveBy: null };
   return {
-    id: booking.id,
-    status: booking.status,
-    partySize: booking.partySize,
-    joinedAt: booking.joinedAt.toISOString(),
-    event: bookingEventOf(event),
-    ahead: active ? live.ahead : null,
-    etaMinutes: null,
-    aheadAtJoin: active ? live.aheadAtJoin : null,
-    arriveBy: null,
+    id: record.id,
+    status: numbers.status,
+    partySize: record.partySize,
+    joinedAt: record.joinedAt,
+    event: bookingEventOf(event, state?.eventStatus ?? null),
+    ahead: numbers.ahead,
+    etaMinutes: numbers.etaMinutes,
+    aheadAtJoin: isActiveBooking(numbers.status) ? record.aheadAtJoin : null,
+    arriveBy: numbers.arriveBy,
   };
 }

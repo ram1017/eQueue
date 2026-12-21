@@ -7,8 +7,9 @@ export const WorkerEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   /** Runtime Postgres URL: Neon's pooled URL in production (Lambda opens few connections). */
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-  /** The queue main.ts reads locally (ElasticMQ). On Lambda, SQS hands the messages over; this is not used there. */
+  /** The queues main.ts reads locally (ElasticMQ). On Lambda, SQS hands the messages over; these are not used there. */
   SQS_PERSIST_BOOKING_URL: z.url().default('http://localhost:9324/000000000000/persist-booking'),
+  SQS_BOOKING_STATUS_URL: z.url().default('http://localhost:9324/000000000000/booking-status'),
   AWS_REGION: z.string().min(1).default('ap-south-1'),
 });
 export type WorkerEnv = z.infer<typeof WorkerEnvSchema>;

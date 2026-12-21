@@ -36,6 +36,9 @@ class CapturingJobs {
     this.sent.push(job);
     return Promise.resolve();
   }
+  bookingStatus(): Promise<void> {
+    return Promise.resolve();
+  }
 }
 
 describe('queue: event page, join, bookings, notify (e2e)', () => {

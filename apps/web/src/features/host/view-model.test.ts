@@ -30,7 +30,7 @@ describe("hostPageView", () => {
 
   it("queued: offers Start event, shows the queue read-only and refreshes", () => {
     const queue = fakeQueue(ID, 3, NOW);
-    const view = hostPageView(event({ status: "open", queue, minPerPerson: 4 }), NOW);
+    const view = hostPageView(event({ status: "open", queue, minPerPerson: 4, estWaitMinutes: 12 }), NOW);
     expect(view.action?.kind).toBe("start");
     expect(view).toMatchObject({ showQueue: true, canRemove: false, live: true, nowServing: null });
     expect(view.stats).toEqual([
@@ -41,18 +41,38 @@ describe("hostPageView", () => {
     ]);
   });
 
-  it("live: serves the front party and lets the host remove people", () => {
+  it("live: shows the party being served and offers Next", () => {
     const queue = fakeQueue(ID, 2, NOW);
-    const view = hostPageView(event({ status: "live", queue }), NOW);
-    expect(view.action).toEqual({ kind: "serveNext", label: "Serve next" });
-    expect(view.nowServing).toEqual(queue[0]);
-    expect(view.body).toBe("1 group behind them.");
+    const nowServing = { bookingId: ID, name: "Asha", partySize: 2, joinedAt: queue[0]!.joinedAt, calledAt: "2026-12-14T09:30:00.000Z" };
+    const view = hostPageView(event({ status: "live", queue, nowServing, estWaitMinutes: 9 }), NOW);
+    expect(view.action).toEqual({ kind: "serveNext", label: "Next" });
+    expect(view.headline).toBe("Now serving");
+    expect(view.nowServing).toEqual(nowServing);
+    expect(view.body).toBe("2 groups waiting. Press Next when they are done.");
     expect(view.canRemove).toBe(true);
-    expect(view.stats.find((s) => s.label === "Est. wait")?.value).toBe("–");
+    expect(view.stats.find((s) => s.label === "Est. wait")?.value).toBe("~9 min");
+  });
+
+  it("live before the first Next: offers to call the first in line", () => {
+    const view = hostPageView(event({ status: "live", queue: fakeQueue(ID, 1, NOW), nowServing: null }), NOW);
+    expect(view).toMatchObject({ headline: "Ready to call", action: { kind: "serveNext", label: "Next" }, nowServing: null });
+  });
+
+  it("live, last party being served: Next finishes them", () => {
+    const nowServing = { bookingId: ID, name: "Asha", partySize: 1, joinedAt: "2026-12-14T09:00:00.000Z", calledAt: "2026-12-14T09:30:00.000Z" };
+    const view = hostPageView(event({ status: "live", nowServing }), NOW);
+    expect(view.action?.kind).toBe("serveNext");
+    expect(view.body).toBe("Nobody else is waiting. Press Next when they are done.");
   });
 
   it("live with nobody left: nothing to serve", () => {
     const view = hostPageView(event({ status: "live" }), NOW);
     expect(view).toMatchObject({ headline: "Nobody waiting", action: null, nowServing: null });
+  });
+
+  it("paused: shows who is being served but offers no Next", () => {
+    const nowServing = { bookingId: ID, name: "Asha", partySize: 1, joinedAt: "2026-12-14T09:00:00.000Z", calledAt: "2026-12-14T09:30:00.000Z" };
+    const view = hostPageView(event({ status: "paused", queue: fakeQueue(ID, 1, NOW), nowServing }), NOW);
+    expect(view).toMatchObject({ action: null, nowServing });
   });
 });

@@ -42,6 +42,13 @@ export const BookingSummarySchema = z.object({
 });
 export type BookingSummary = z.infer<typeof BookingSummarySchema>;
 
+/**
+ * `GET /bookings/:id/live`: Server-Sent Events for the tracker. Every message is an event named `booking` whose data is
+ * the booking's `BookingSummary` (JSON): one when the stream opens, then one whenever its numbers change. A `ping`
+ * event every 15 s keeps proxies from closing a quiet stream. 404 `BOOKING_NOT_FOUND` before the stream starts.
+ */
+export const LIVE_BOOKING_EVENT = "booking";
+
 /** `GET /me/bookings?tab=` */
 export const MyBookingsQuerySchema = z.object({ tab: BookingTabSchema });
 export type MyBookingsQuery = z.infer<typeof MyBookingsQuerySchema>;

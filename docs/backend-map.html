@@ -575,12 +575,12 @@ const ENDPOINTS = [
     req: "—", res: "HostEvent", touches: ["pg", "redis", "sqs"],
     steps: [["domain", "`nextEventStatus('scheduled', 'openQueue')` → open, or null → 409"], ["pg", "`UPDATE events SET status='open' WHERE id AND status='scheduled'` (guards double taps)"], ["redis", "`HSET stats:{id} status=open`, seed avg_min · `DEL event:{code}`"], ["sqs", "`notify-queue-open { eventId }`"]],
     err: [["INVALID_TRANSITION", 409, "Not in scheduled"], ["NOT_OWNER", 403, ""]], src: "architecture lifecycle table" },
-  { id: "start", m: "POST", path: "/events/:id/start", mod: "console", slice: "F5", auth: "Host (owner)", proto: "REST", st: "contract",
+  { id: "start", m: "POST", path: "/events/:id/start", mod: "console", slice: "F4", auth: "Host (owner)", proto: "REST", st: "contract",
     sum: "Queued → Live. Serving starts; trackers switch from 'place in line' to a countdown with ETA.",
     req: "—", res: "HostEvent", touches: ["pg", "redis"],
     steps: [["domain", "`nextEventStatus('open', 'start')` → live"], ["pg", "`UPDATE events SET status='live' WHERE status='open'`"], ["redis", "`HSET stats:{id} status=live` · `DEL event:{code}`"], ["redis", "`PUBLISH live:{id}` so open trackers re-render with ETA"]],
     err: [["INVALID_TRANSITION", 409, "Not open"]], src: "architecture lifecycle table" },
-  { id: "next", m: "POST", path: "/events/:id/next", mod: "console", slice: "F5", auth: "Host (owner)", proto: "REST", st: "contract", flow: "next",
+  { id: "next", m: "POST", path: "/events/:id/next", mod: "console", slice: "F4", auth: "Host (owner)", proto: "REST", st: "contract", flow: "next",
     sum: "One tap per person: the called party becomes served, the head of the line is called ('Your turn'). Updates the pace and publishes ONE live message.",
     req: "—", res: "HostEvent", touches: ["redis", "sqs", "pg"],
     steps: [["redis", "Lua `next.lua`: called person → served; `ZPOPMIN queue:{id}` into `called:{id}`; `HGET/HDEL party:{id}`"], ["domain", "Pace: sample = time since last serve, capped at 3× avg; `avg = 0.3·sample + 0.7·avg`"], ["redis", "`HSET stats:{id} avg_min samples head last_at`"], ["redis", "`PUBLISH live:{id}`: one message, never one per user"], ["sqs", "`booking-status { bookingId, status: 'served', at }`"]],
@@ -640,7 +640,7 @@ const ENDPOINTS = [
     steps: [["pg", "Owner check; booking must be waiting or called"], ["redis", "Lua: `ZREM queue` (or clear `called`), `HDEL party`"], ["redis", "`PUBLISH live:{eventId}`"], ["sqs", "`booking-status { status: 'left' }`"]],
     err: [["BOOKING_NOT_ACTIVE", 409, "Already finished"]], src: "architecture lifecycle" },
 
-  { id: "live-visitor", m: "SSE", path: "/bookings/:id/live", mod: "live", slice: "F4", auth: "Signed in (owner)", proto: "SSE", st: "proposed", flow: "live",
+  { id: "live-visitor", m: "SSE", path: "/bookings/:id/live", mod: "live", slice: "F4", auth: "Signed in (owner)", proto: "SSE", st: "contract", flow: "live",
     sum: "Live position and ETA for the tracker. The feature is planned (F4, useLiveBooking); the route name is my proposal.",
     req: "Accept: text/event-stream (cookie auth)", res: "event: snapshot | update { ahead, etaMinutes, arriveBy, status } · :ping every 15 s", touches: ["redis", "pg"],
     steps: [["pg", "Owner check, load the booking"], ["api", "Register the connection in this instance's map eventId → connections"], ["redis", "This instance's single subscriber listens on `live:{eventId}`"], ["redis", "On each message: pipeline `ZRANK` for its own connections"], ["domain", "Compute the ETA; push only if it changed"]],
@@ -950,7 +950,7 @@ const ROAD = [
   ["F1", "OTP login + session", "Built. Send / verify by phone or email, session cookie in Postgres, route guard, SmsProvider (console in dev), email via Resend, rate limits.", "auth-otp", "SMS vendor and DLT pending; verify a domain in Resend to email anyone."],
   ["F2", "Create event + My events", "Built. Create, edit draft, host lists, code + QR (qrcode, server SVG). No Redis yet.", "add-api-endpoint", "Open queue / Start stay mocked until F5."],
   ["F3", "Code lookup + booking", "Event page by code, join Lua script, persist job + worker, Notify me.", "queue-engine · worker-job", "Built: `@aws-sdk/client-sqs`, ElasticMQ locally, worker main.ts + lambda.ts."],
-  ["F4", "Live position + ETA", "SSE route, per-instance subscriber, ETA rules in domain, useLiveBooking.", "queue-engine", "Load-test SSE fan-out early."],
+  ["F4", "Live position + ETA (built)", "SSE route, per-instance subscriber, ETA rules in domain, useLiveBooking; plus Start and Next with the booking-status job.", "queue-engine", "Load-test SSE fan-out early."],
   ["F5", "Host console", "Open queue, start, serve next, remove, (pause, resume, close), status jobs, notify job, host live feed.", "queue-engine · worker-job", "Lifecycle gaps must be settled first."],
   ["F6", "My bookings + leave", "Upcoming / past tabs, leave, Your turn.", "add-api-endpoint", ""],
   ["F7", "Profile + search", "Search (trigram), discover, profile stats.", "add-api-endpoint", "Stats route and discover rules are undefined."],
@@ -969,9 +969,7 @@ function renderRoad() {
 /* ---------------- GAPS ---------------- */
 // [severity b|s|d, before, title, finding, suggestion, source]
 const GAPS = [
-  ["s", "F4", "The SSE route is not named", "F4 needs a live stream; architecture describes fan-out but no path. The host console has a polling `TODO(F5)`.", "`GET /bookings/:id/live` for visitors, `GET /me/events/:id/live` for hosts. Authenticate with the session cookie.", "architecture Live updates"],
   ["s", "F1", "No auth contracts yet", "There are no zod schemas for send and verify, no refresh or logout routes, and no cookie names or JWT lifetimes.", "Add `contracts/src/auth.ts` first, then the routes.", "skill auth-otp"],
-  ["s", "F5", "How status changes reach Postgres", "Joins are persisted through SQS. Served, left and no_show updates have no stated path, and they may overtake the insert.", "Use one `booking-status` job type. The UPDATE is guarded by status; a missing row fails the item so it retries.", "architecture · skill worker-job"],
   ["s", "F5", "The host queue response does not scale", "`HostEvent.queue` returns the whole queue. At 10K parties that is a large payload and a large ZRANGE on every action.", "Return the first N plus a count; page with the keyset cursor `seq`.", "contracts HostEvent · scale notes"],
   ["d", "F7", "Discover and profile stats are undefined", "Nobody has defined what 'trending' or 'nearby' means, and nearby needs the visitor's location. F7's 'profile stats' has no route or shape.", "Define the rules, and add `lat`/`lng` to the discover query only if nearby stays.", "contracts Discover · web-ui-plan F7"],
   ["d", "Each slice", "New dependencies need your approval", "Likely needed: a JWT library and cookie parser (F1), a QR library (F2), and the SMS vendor SDK. apps/worker also lacks `@equeue/contracts` for job payloads.", "Approve them slice by slice, as each one comes up.", "CLAUDE.md rules · apps/*/package.json"],

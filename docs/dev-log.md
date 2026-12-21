@@ -6,6 +6,57 @@ Entry template: **Built** · **New ideas** · **Challenges and fixes** · **Deci
 
 ---
 
+## 2026-12-21 · "Uncached data" error when switching home tabs
+
+### Built
+- Upcoming (`/`) and Activity (`/activity`) each load their list inside their own Suspense boundary, with the list skeleton as the fallback.
+
+### New ideas
+- **Instant navigation check** (Next.js 16.3+, dev only): Next checks that clicking a link can show *something* of the new page right away. On a client navigation only the part below the shared layout re-renders, so a Suspense boundary in that layout (already showing) cannot show a fallback. Each page needs its own boundary around its data.
+- A full page load was never affected, which is why `next build` passed and the error only showed in the dev terminal.
+
+### Challenges and fixes
+- The home layout deliberately had ONE boundary, so a tab switch kept the old tab until the new one was ready (no skeleton flash). Next now flags that as a blocking navigation. Changed to the recommended pattern: the tabs move at once, and a skeleton shows while the list loads. Switching Joined ↔ Hosted shows the skeleton too (the boundary is keyed by view).
+
+### Your next steps
+1. Reload the app, switch between Upcoming, Activity › Joined and Activity › Hosted, and check that the error no longer shows in the terminal or the dev overlay.
+
+---
+
+## 2026-12-21 · F4: live tracker, Start and Next
+
+### Built
+- **Start and Next for the host** (`POST /events/:id/start`, `POST /events/:id/next`). Start moves a queued event to live. Next finishes the party being served and calls the first in line ("Your turn"), in one Redis script.
+- **Live tracker**: `GET /bookings/:id/live` streams the booking's place, wait (ETA) and "arrive by" time. The web tracker opens it with `useLiveBooking`, so the numbers move without a reload. It reconnects by itself after a dropped connection.
+- **Real waits**: the wait counts the people ahead (whole groups) at a pace that starts from the host's "minutes per person" and learns from each Next. Event cards show a real "Est. wait" too.
+- **`booking-status` job**: the worker saves `called` and `served` (with times) to Postgres, like joins.
+- Upcoming bookings show the live status: someone just called shows "Your turn" before Postgres catches up.
+
+### New ideas
+- **Server-Sent Events (SSE)**: one long HTTP response the server keeps writing small messages to. The browser's `EventSource` reads it. It only goes server → browser, which is all a tracker needs, and is simpler than WebSockets.
+- **Redis pub/sub**: `PUBLISH live:{eventId}` sends a message to every connection listening on that channel. Each API server listens once and updates its own trackers, so it scales to many servers.
+- **A Nest guard** runs before the route's code and can refuse the request. Here it checks the booking is yours before the stream starts.
+- **Interceptor**: code Nest wraps around every route (here, the monitoring package). It is why the guard was needed (see challenges).
+
+### Challenges and fixes
+- **A stranger's booking id got an empty 200 stream instead of a 404.** With an interceptor around the route, Nest sends the stream's 200 headers before an async handler finishes, so its "not found" came too late. Fix: the ownership check moved into a guard, which runs before interceptors and headers.
+- **Does the Next `/api` proxy buffer streams?** Checked by hand: it does not. Messages arrived one by one through the web dev server.
+- **Two servers, one tracker**: in the manual test, one API pressed Next and the other API (yours, on 4000) pushed the update. That proves the pub/sub path.
+- Small: `liveState` reads only as much of the line as needed (up to one person, the host's first 100, or all of it for the trackers on a server).
+
+### Decisions to review
+- The pace learns from the time between two Nexts. A double tap on Next makes a tiny sample and speeds up the estimate (by 30%, then it recovers). If hosts double-tap often, we can ignore samples under a few seconds.
+- Each API server re-reads the whole line once per change. That's fine for thousands; for 10K+ lines it can read less (noted in decisions.md).
+- No polling fallback in the browser: `EventSource` works in every current browser, and the page shows "Reconnecting…" while it retries.
+
+### Your next steps
+1. Add to `.env.example`: `SQS_BOOKING_STATUS_URL=http://localhost:9324/000000000000/booking-status` (it already defaults to this in development).
+2. If ElasticMQ was running before today, restart it so it has the new queues: `docker compose -f infra/docker-compose.yml restart sqs`. Then restart `pnpm dev` (the worker now reads two queues).
+3. Try it: host an event with "open queue now", join from a second browser and open the tracker, then press Start and Next on the host page and watch the tracker move.
+4. Commit when happy (the tree also holds the blockers, rejoin and F3 work).
+
+---
+
 ## 2026-12-21 · Login form after logging out
 
 ### Built

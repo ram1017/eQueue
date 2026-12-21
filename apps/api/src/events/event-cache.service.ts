@@ -43,6 +43,11 @@ export class EventCacheService {
     await this.redis.client.set(eventCacheKey(code), JSON.stringify(event), 'EX', EVENT_CACHE_SECONDS);
     return event;
   }
+
+  /** After a status change, so visitors do not see the old one for the rest of the 5 minutes. */
+  async forget(code: string): Promise<void> {
+    await this.redis.client.del(eventCacheKey(code));
+  }
 }
 
 export function toPublicEvent(row: Event): PublicEvent {

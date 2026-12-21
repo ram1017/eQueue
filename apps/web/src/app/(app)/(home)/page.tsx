@@ -1,15 +1,28 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionLabel } from "@/components/ui/section-label";
 import { TicketList } from "@/features/home/ticket-list";
+import { TicketListSkeleton } from "@/features/home/ticket-list-skeleton";
 import { bookingToTicket } from "@/features/home/view-models";
 import { getMyBookings, getRequestTime } from "@/lib/api";
 import { dateKey, groupByDay } from "@/lib/format/time";
 
 export const metadata: Metadata = { title: "Home" };
 
-/** Upcoming: every queue you have joined and not finished, grouped by day: Live ones move, Queued ones wait for the host. */
-export default async function UpcomingPage() {
+/**
+ * Upcoming: every queue you have joined and not finished, grouped by day: Live ones move, Queued ones wait for the host.
+ * Its own Suspense boundary, for client navigations from Activity or Search (see the Activity page).
+ */
+export default function UpcomingPage() {
+  return (
+    <Suspense fallback={<TicketListSkeleton />}>
+      <UpcomingList />
+    </Suspense>
+  );
+}
+
+async function UpcomingList() {
   const bookings = await getMyBookings("upcoming");
   const nowMs = await getRequestTime();
   const groups = groupByDay(bookings, (booking) => booking.event.startsAt, nowMs);
