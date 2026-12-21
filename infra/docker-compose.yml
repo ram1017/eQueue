@@ -7,5 +7,10 @@ services:
   redis:
     image: redis:7
     ports: ["6379:6379"]
+  # Local stand-in for Amazon SQS (same API). Queues come from elasticmq.conf; messages are lost on restart.
+  sqs:
+    image: softwaremill/elasticmq-native:1.6.11
+    ports: ["9324:9324"]
+    volumes: ["./elasticmq.conf:/opt/elasticmq.conf:ro"]
 volumes:
   pgdata:

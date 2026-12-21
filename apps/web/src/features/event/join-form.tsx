@@ -5,10 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Stepper } from "@/components/ui/stepper";
 import { joinQueueAction } from "./actions";
 
-export type JoinFormProps = { eventId: string; maxGroupSize: number };
+export type JoinFormProps = { code: string; maxGroupSize: number };
 
 /** How many of you, then "Join queue". Opens the tracker when it works. */
-export function JoinForm({ eventId, maxGroupSize }: JoinFormProps) {
+export function JoinForm({ code, maxGroupSize }: JoinFormProps) {
   const [partySize, setPartySize] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -35,7 +35,7 @@ export function JoinForm({ eventId, maxGroupSize }: JoinFormProps) {
         loading={isPending}
         onClick={() =>
           startTransition(async () => {
-            setError((await joinQueueAction(eventId, Number.isNaN(partySize) ? 1 : partySize)).error);
+            setError((await joinQueueAction(code, Number.isNaN(partySize) ? 1 : partySize)).error);
           })
         }
       >

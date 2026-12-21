@@ -33,4 +33,17 @@ export class RateLimitService {
       });
     }
   }
+
+  /**
+   * Throws 429 when `rl:{key}` is already at `limit.max`, without counting a hit. For limits counted only on some
+   * outcomes (e.g. wrong event codes): check first, so a request over the limit learns nothing, then `hit` on that outcome.
+   */
+  async assertUnder(key: string, limit: RateLimit): Promise<void> {
+    const [count, ttl] = await Promise.all([this.redis.client.get(`rl:${key}`), this.redis.client.ttl(`rl:${key}`)]);
+    if (Number(count ?? 0) >= limit.max) {
+      throw apiError(HttpStatus.TOO_MANY_REQUESTS, 'RATE_LIMITED', 'Too many attempts. Try again later.', {
+        retryAfterSec: Math.max(ttl, 1),
+      });
+    }
+  }
 }

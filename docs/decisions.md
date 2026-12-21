@@ -2,6 +2,10 @@
 
 | Decision | Why | Revisit when |
 |---|---|---|
+| Local SQS is ElasticMQ in docker compose; `@aws-sdk/client-sqs` in api and worker; Lambda types written by hand (2026-12-21) | Same SQS API locally and in production, no account needed, starts in a second | We need other AWS services locally: LocalStack |
+| A failed SQS send after a successful join still answers 201 and logs an error (2026-12-21) | Redis already gave the person their place; refusing would be worse than a missing row, which reconcile restores | Alarms show sends failing: add a retry outbox |
+| `booking:{bookingId}` hash instead of `bk:{eventId}`; event keys use the `{eventId}` hash tag (2026-12-21) | `GET /bookings/:id` arrives without the event id; hash tags keep the scripts cluster-ready at no cost | - |
+| F3 includes basic `GET /bookings/:id` and `GET /me/bookings` (no SSE, no ETA) (2026-12-21) | Without them a real join leads to a tracker that cannot find the booking | - |
 | Rate limits per account and per IP, all in `packages/domain/src/rate-limits.ts`; per-IP limits about 10x wider (2026-12-20) | Venue Wi-Fi and carrier NAT put many people behind one IP; every account is a verified phone or email | Real traffic shows abuse or false refusals |
 | Serving: one Next button (serve the called person, call the next) plus No-show; no skip; paused accepts joins; close ends the line as `left` (2026-12-20) | One tap per person for the host, and a "Your turn" moment for the visitor | Hosts want to serve without calling first |
 | Join by code `POST /events/by-code/:code/bookings`; one event cache `event:{code}` (2026-12-20) | Same cache key as the event page, no second cache to keep in step | - |

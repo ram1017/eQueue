@@ -30,3 +30,17 @@ export async function toApiError(response: Response): Promise<ApiRequestError> {
 export function networkError(): ApiRequestError {
   return new ApiRequestError(0, { statusCode: 0, code: "NETWORK", message: "Can't reach eQueue. Check your connection." });
 }
+
+/**
+ * A join the rules refuse (queue not open, group too big, already in it). `message` is for the visitor;
+ * `bookingId` is set when they are already in this queue, so the screen can open their tracker instead.
+ */
+export class JoinRefused extends Error {
+  readonly bookingId: string | null;
+
+  constructor(message: string, bookingId: string | null = null) {
+    super(message);
+    this.name = "JoinRefused";
+    this.bookingId = bookingId;
+  }
+}

@@ -1,10 +1,21 @@
-import { Module } from '@nestjs/common';
-import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
+import { Inject, Module, OnApplicationShutdown } from '@nestjs/common';
+import { createDb, type DbHandle } from '@equeue/db';
+import { loadWorkerEnv } from './config.js';
+import { DB_HANDLE, WORKER_POOL_SIZE } from './database.js';
+import { PersistBookingHandler } from './handlers/persist-booking.js';
 
+/** The worker: no HTTP server, only job handlers. `main.ts` (local) and `lambda.ts` (AWS) both start this module. */
 @Module({
-  imports: [],
-  controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    { provide: DB_HANDLE, useFactory: (): DbHandle => createDb(loadWorkerEnv().DATABASE_URL, { maxConnections: WORKER_POOL_SIZE }) },
+    PersistBookingHandler,
+  ],
+  exports: [PersistBookingHandler],
 })
-export class AppModule {}
+export class AppModule implements OnApplicationShutdown {
+  constructor(@Inject(DB_HANDLE) private readonly db: DbHandle) {}
+
+  async onApplicationShutdown(): Promise<void> {
+    await this.db.close();
+  }
+}

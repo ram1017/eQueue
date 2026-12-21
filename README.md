@@ -53,9 +53,9 @@ docs/        architecture, decisions, Claude Code guide
 nvm use                      # uses .nvmrc
 pnpm install
 cp .env.example .env
-docker compose -f infra/docker-compose.yml up -d    # Postgres + Redis
+docker compose -f infra/docker-compose.yml up -d    # Postgres, Redis, local SQS (ElasticMQ :9324)
 pnpm db:generate && pnpm db:migrate
-pnpm dev                     # web :3000, api :4000
+pnpm dev                     # web :3000, api :4000, worker (saves bookings from the queue)
 curl localhost:4000/ready    # {"status":"ok","postgres":"up","redis":"up"}
 ```
 API docs (OpenAPI) at http://localhost:4000/docs. `/health` only says the process is up; `/ready` also checks Postgres and Redis.

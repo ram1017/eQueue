@@ -10,6 +10,7 @@ import {
   EventListSchema,
   MeSchema,
   MyBookingsResponseSchema,
+  NotifyResponseSchema,
   type BookingSummary,
   type BookingTab,
   type CreateEventRequest,
@@ -25,21 +26,11 @@ import {
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
-import { displayName } from "@/lib/format/person";
-import { ApiRequestError } from "./errors";
+import { ApiRequestError, JoinRefused } from "./errors";
 import { buildMockData } from "./mocks/data";
 import { advanceMockEvent, removeFromMockQueue, serveNextMock } from "./mocks/store";
-import { selectBooking, selectBookings, selectDiscover, selectEvents } from "./mocks/queries";
-import {
-  JoinRefused,
-  eventPageByCode,
-  joinMockQueue,
-  leaveMockQueue,
-  mockNotifyEvents,
-  mockPublicEvents,
-  setMockNotify,
-  visitorBookings,
-} from "./mocks/visitor-store";
+import { selectDiscover, selectEvents } from "./mocks/queries";
+import { leaveMockQueue, mockPublicEvents, visitorBookings } from "./mocks/visitor-store";
 import { serverGet, serverSend } from "./server";
 
 /**
@@ -47,7 +38,8 @@ import { serverGet, serverSend } from "./server";
  *
  * Mock data until each slice's endpoint lands: each function then `fetch`es the real endpoint and parses the response
  * with the same schema, so no screen changes. Real so far: `getMe` (F1); `getMyEvents`, `getHostedEvent`, `createEvent`,
- * `updateDraft` (F2). Client components use `./browser`.
+ * `updateDraft` (F2); `getEventPage`, `joinQueue`, `getBooking`, `getMyBookings`, `setEventNotify`, `getNotifyEvents`
+ * (F3). Client components use `./browser`.
  */
 
 /**
@@ -79,49 +71,75 @@ function visitorView(now: number) {
   return { ...buildMockData(now), bookings: visitorBookings(now), events: mockPublicEvents(now) };
 }
 
-/** `GET /me/bookings?tab=` */
+/** `GET /me/bookings?tab=`: upcoming (still in line) or past. A booking made a moment ago shows once it is saved. */
 export async function getMyBookings(tab: BookingTab): Promise<BookingSummary[]> {
-  const now = await getRequestTime();
-  return MyBookingsResponseSchema.parse(selectBookings(visitorView(now), tab));
+  return MyBookingsResponseSchema.parse(await serverGet(`/me/bookings?tab=${tab}`));
 }
 
 /** `GET /bookings/:id`. `null` when it does not exist (or is not yours). */
 export async function getBooking(bookingId: string): Promise<BookingSummary | null> {
-  const now = await getRequestTime();
-  const booking = selectBooking(visitorView(now), bookingId);
-  return booking && BookingSummarySchema.parse(booking);
+  return nullWhenMissing(async () => BookingSummarySchema.parse(await serverGet(`/bookings/${bookingId}`)));
 }
 
-/** `POST /bookings/:id/leave`. Gives the place up; the booking moves to history as "Left". TODO(F6). */
+/** A 404 as `null`; any other failure is thrown. */
+async function nullWhenMissing<T>(read: () => Promise<T>): Promise<T | null> {
+  try {
+    return await read();
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+/**
+ * `POST /bookings/:id/leave`. Gives the place up; the booking moves to history as "Left".
+ * TODO(F6): still the mock, so leaving a real booking fails until the endpoint exists.
+ */
 export async function leaveBooking(bookingId: string): Promise<void> {
   if (!leaveMockQueue(await getRequestTime(), bookingId)) throw new Error("No active booking to leave");
 }
 
-/** `GET /events/by-code/:code`: the event page. `null` for unknown codes (and drafts). TODO(F3). */
+/** `GET /events/by-code/:code`: the event page. `null` for unknown codes (and drafts). */
 export async function getEventPage(code: string): Promise<EventPage | null> {
-  const page = eventPageByCode(await getRequestTime(), code);
-  return page && EventPageSchema.parse(page);
+  return nullWhenMissing(async () => EventPageSchema.parse(await serverGet(`/events/by-code/${encodeURIComponent(code)}`)));
 }
 
-/** A join the rules refuse (queue not open, group too big, already in it, too many queues). The API answers 409/422. */
+/** A join the rules refuse (queue not open, group too big, already in it). The API answers 404/409/422/429. */
 export { JoinRefused };
 
-/** `POST /events/:id/bookings`: join an open or live queue. TODO(F3). */
-export async function joinQueue(eventId: string, request: JoinQueueRequest): Promise<BookingSummary> {
-  const now = await getRequestTime();
-  const { partySize } = JoinQueueRequestSchema.parse(request);
-  const me = await getMe();
-  return BookingSummarySchema.parse(joinMockQueue(now, eventId, partySize, { name: displayName(me.name) }));
+/** Words for the refusals a visitor can act on; anything else is a real failure. */
+const JOIN_REFUSALS: Record<string, string> = {
+  EVENT_NOT_FOUND: "This event no longer exists.",
+  EVENT_NOT_OPEN: "This queue is not open.",
+  ALREADY_IN_QUEUE: "You are already in this queue.",
+  RATE_LIMITED: "Too many tries. Wait a little and try again.",
+};
+
+/** `POST /events/by-code/:code/bookings`: join an open, live or paused queue. */
+export async function joinQueue(code: string, request: JoinQueueRequest): Promise<BookingSummary> {
+  const body = JoinQueueRequestSchema.parse(request);
+  try {
+    return BookingSummarySchema.parse(await serverSend("POST", `/events/by-code/${encodeURIComponent(code)}/bookings`, body));
+  } catch (error) {
+    if (!(error instanceof ApiRequestError)) throw error;
+    // The API words "group too big" with the event's own limit.
+    if (error.code === "PARTY_TOO_LARGE") throw new JoinRefused(error.message);
+    const words = JOIN_REFUSALS[error.code];
+    if (!words) throw error;
+    const bookingId = typeof error.body.bookingId === "string" ? error.body.bookingId : null;
+    throw new JoinRefused(words, bookingId);
+  }
 }
 
-/** `PUT` / `DELETE /events/:id/notify`: tell me when this queue opens. Returns the new setting. TODO(F3). */
+/** `PUT` / `DELETE /events/:id/notify`: tell me when this queue opens. Returns the new setting. */
 export async function setEventNotify(eventId: string, on: boolean): Promise<boolean> {
-  return setMockNotify(await getRequestTime(), eventId, on);
+  const res = await serverSend(on ? "PUT" : "DELETE", `/events/${eventId}/notify`);
+  return NotifyResponseSchema.parse(res).notify;
 }
 
-/** `GET /me/notify`: events the visitor is waiting to open. TODO(F3). */
+/** `GET /me/notify`: events the visitor is waiting to open. */
 export async function getNotifyEvents(): Promise<EventSummary[]> {
-  return EventListSchema.parse(mockNotifyEvents(await getRequestTime()));
+  return EventListSchema.parse(await serverGet("/me/notify"));
 }
 
 /** `GET /events?q=` */

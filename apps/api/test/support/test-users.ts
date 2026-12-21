@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { SessionService } from '@nestjs/authentication';
-import { type DbHandle, events, inArray, users } from '@equeue/db';
+import { bookings, type DbHandle, eventNotify, events, inArray, or, users } from '@equeue/db';
 import { randomUUID } from 'node:crypto';
 import { DB_HANDLE } from '../../src/database/database.module.js';
 
@@ -26,10 +26,13 @@ export class TestUsers {
     return { id: user.id, cookie: `sid=${token}` };
   }
 
-  /** Deletes the users and what they made (sessions go with them: ON DELETE CASCADE). */
+  /** Deletes the users and what they made or joined (sessions go with them: ON DELETE CASCADE). */
   async cleanup(): Promise<void> {
     if (!this.ids.length) return;
     const db = this.app.get<DbHandle>(DB_HANDLE).db;
+    const hosted = db.select({ id: events.id }).from(events).where(inArray(events.hostId, this.ids));
+    await db.delete(bookings).where(or(inArray(bookings.userId, this.ids), inArray(bookings.eventId, hosted)));
+    await db.delete(eventNotify).where(or(inArray(eventNotify.userId, this.ids), inArray(eventNotify.eventId, hosted)));
     await db.delete(events).where(inArray(events.hostId, this.ids));
     await db.delete(users).where(inArray(users.id, this.ids));
   }

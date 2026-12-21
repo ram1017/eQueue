@@ -151,5 +151,12 @@ export type EventPage = z.infer<typeof EventPageSchema>;
  * Stable error codes of the event routes: `STARTS_IN_PAST` (400, start time not in the future by the API clock),
  * `EVENT_NOT_FOUND` (404, no such event or not yours), `NOT_A_DRAFT` (409, only drafts can be edited).
  */
-export const EventErrorCodeSchema = z.enum(["STARTS_IN_PAST", "EVENT_NOT_FOUND", "NOT_A_DRAFT"]);
+export const EventErrorCodeSchema = z.enum(["STARTS_IN_PAST", "EVENT_NOT_FOUND", "NOT_A_DRAFT", "NOTIFY_NOT_ALLOWED"]);
 export type EventErrorCode = z.infer<typeof EventErrorCodeSchema>;
+
+/**
+ * `PUT` / `DELETE /events/:id/notify` answer with the visitor's setting after the change. Turning it on is allowed only
+ * while the event is saved (`scheduled`): otherwise 409 `NOTIFY_NOT_ALLOWED`. Turning it off always works.
+ */
+export const NotifyResponseSchema = z.object({ notify: z.boolean() });
+export type NotifyResponse = z.infer<typeof NotifyResponseSchema>;

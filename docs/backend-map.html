@@ -378,7 +378,7 @@
 <section id="workers">
   <div class="sec-head">
     <div><div class="eyebrow">06 · Background</div><h2>Worker jobs</h2>
-      <p>NestJS standalone app. Production: AWS Lambda behind SQS, with a DLQ. Locally: a plain runner on an in-memory queue or LocalStack. Every handler is idempotent and takes a batch.</p></div>
+      <p>NestJS standalone app. Production: AWS Lambda behind SQS, with a DLQ. Locally: `main.ts` long-polls ElasticMQ (local SQS in docker). Every handler is idempotent and takes a batch.</p></div>
   </div>
   <div class="jobs" id="jobs"></div>
 </section>
@@ -448,7 +448,7 @@ const NODE_INFO = {
   mobile: { h: "Mobile (later)", d: "Expo app, built after each web slice works. Same REST API. SSE on React Native needs a library or polling; ask before choosing.", li: ["Shared client code: open question `packages/client`"] },
   api: { h: "API (apps/api)", d: "NestJS modular monolith. REST + SSE, OpenAPI through @nestjs/swagger. Thin controllers validate with zod contracts; rules come from `@equeue/domain`.", li: ["**Guards:** JWT cookie, host ownership, @nestjs/throttler", "**Queue writes:** one Lua script per action, no read-then-write", "**Live:** ONE Redis subscriber per instance fans out to its own SSE clients", "**Errors:** stable codes (`EVENT_CLOSED`, `ALREADY_IN_QUEUE`, …)", "Already installed: ioredis, throttler, swagger, config"] },
   redis: { h: "Redis: live state", d: "Sorted set per event is the live queue. Also cache, pub/sub and abuse counters. Hosting is still an open item.", li: ["Position = ZRANK, never stored", "Cache only what many users read at once (event by code, stats)", "Never cache positions or 'my bookings'", "If lost: rebuild from Postgres bookings ordered by seq"] },
-  sqs: { h: "SQS: job queue", d: "Decouples Postgres from the booking path: a database hiccup cannot fail a booking, and bursts scale. A DLQ catches poison messages.", li: ["Payload schemas live in `packages/contracts` (zod)", "Locally: in-memory queue or LocalStack behind the same interface", "Needs `@aws-sdk/client-sqs`: new dependency, ask first"] },
+  sqs: { h: "SQS: job queue", d: "Decouples Postgres from the booking path: a database hiccup cannot fail a booking, and bursts scale. A DLQ catches poison messages.", li: ["Payload schemas live in `packages/contracts` (zod)", "Locally: ElasticMQ (same SQS API) in infra/docker-compose.yml", "Client: `@aws-sdk/client-sqs` (approved in F3)"] },
   worker: { h: "Worker (apps/worker)", d: "NestJS standalone. `main.ts` runs locally, `lambda.ts` in production with reserved concurrency. Handlers in `apps/worker/src/handlers/`.", li: ["Idempotent: ON CONFLICT DO NOTHING, status guards", "Returns partial batch failures", "Pool size 1–2 with the Neon pooled URL", "Missing dependency: `@equeue/contracts` (for job payloads)"] },
   sched: { h: "Scheduler", d: "Runs time-based jobs: reconcile Redis vs Postgres, no-show sweep. Not named in the plan; EventBridge is the natural AWS fit next to Lambda.", li: ["Proposed: EventBridge cron → worker"] },
   pg: { h: "Postgres: the record", d: "Neon serverless. One database is enough for about 17 writes/s average during a 10K rush. Drizzle with partial and trigram indexes.", li: ["Runtime: `DATABASE_URL` (pooled)", "Migrations only: `DATABASE_URL_DIRECT`", "Keyset paging on seq, never OFFSET", "Partition bookings by month only past ~100M rows"] },
@@ -588,7 +588,7 @@ const ENDPOINTS = [
   { id: "remove", m: "POST", path: "/events/:id/queue/:bookingId/remove", mod: "console", slice: "F5", auth: "Host (owner)", proto: "REST", st: "contract",
     sum: "Remove a waiting party. Their booking becomes no_show. (The called party is ended by No-show, `POST /events/:id/no-show`.)",
     req: "—", res: "HostEvent", touches: ["redis", "sqs", "pg"],
-    steps: [["redis", "`HGET bk:{id} bookingId` → userId"], ["redis", "Lua: `ZREM queue`, `HDEL party`"], ["redis", "`PUBLISH live:{id}`"], ["sqs", "`booking-status { status: 'no_show' }`"]],
+    steps: [["redis", "`HGETALL booking:{bookingId}` → userId, eventId"], ["redis", "Lua: `ZREM queue`, `HDEL party`"], ["redis", "`PUBLISH live:{id}`"], ["sqs", "`booking-status { status: 'no_show' }`"]],
     err: [["BOOKING_NOT_IN_QUEUE", 404, "Already served, left or removed"]], src: "architecture lifecycle table" },
   { id: "pause", m: "POST", path: "/events/:id/pause", mod: "console", slice: "F5", auth: "Host (owner)", proto: "REST", st: "planned",
     sum: "Live → paused. Joins are still accepted; serving stops until Resume.",
@@ -621,7 +621,7 @@ const ENDPOINTS = [
   { id: "join", m: "POST", path: "/events/by-code/:code/bookings", mod: "bookings", slice: "F3", auth: "Signed in", proto: "REST", st: "contract", flow: "join",
     sum: "Join an open, live or paused queue. Success depends on Redis only; Postgres is written by the worker.",
     req: "JoinQueueRequest { partySize }", res: "201 BookingSummary { id, status, ahead, aheadAtJoin, etaMinutes, arriveBy, event }", touches: ["redis", "sqs", "pg"],
-    steps: [["redis", "Rate limit `JOIN_LIMITS` (`rl:join:user:{userId}`, `rl:join:ip:{ip}`)"], ["redis", "`event:{code}` cache (miss → Postgres, cache 5 min)"], ["api", "Make the booking id (UUID v7)"], ["redis", "Lua `join.lua`: status open|live|paused? user already in `ub`? party ≤ max? → `INCR seq`, `ZADD NX queue seq userId`, `HSET party`, `HSET bk`, `HSET ub` → rank, seq"], ["sqs", "Only after the script succeeds: `persist-booking { bookingId, eventId, userId, partySize, seq, joinedAt }`"], ["domain", "ETA only if live and a pace is known; otherwise null"]],
+    steps: [["redis", "Rate limit `JOIN_LIMITS` (`rl:join:user:{userId}`, `rl:join:ip:{ip}`)"], ["redis", "`event:{code}` cache (miss → Postgres, cache 5 min)"], ["api", "Make the booking id (UUID v7)"], ["redis", "Lua `join.lua`: status open|live|paused? user already in `ub`? party ≤ max? → `INCR seq`, `ZADD NX queue seq userId`, `HSET party`, `HSET ub`, then `HSET booking:{id}` → rank, seq"], ["sqs", "Only after the script succeeds: `persist-booking { bookingId, eventId, userId, partySize, seq, joinedAt }`"], ["domain", "ETA only if live and a pace is known; otherwise null"]],
     err: [["EVENT_NOT_OPEN", 409, "Status not open, live or paused"], ["ALREADY_IN_QUEUE", 409, "One active booking per person per event (rejoin after it ends)"], ["PARTY_TOO_LARGE", 422, "Over the event's maxPartySize"], ["RATE_LIMITED", 429, ""]],
     src: "architecture Booking flow · skill queue-engine" },
   { id: "booking", m: "GET", path: "/bookings/:id", mod: "bookings", slice: "F4", auth: "Signed in (owner)", proto: "REST", st: "contract",
@@ -754,7 +754,7 @@ const FLOWS = [
     ["C", "A", "POST /events/by-code/:code/bookings { partySize }", "Session cookie identifies the user."],
     ["A", "R", "rate limit rl:join:user / rl:join:ip", ""],
     ["A", "R", "GET event:{code}", "Miss → Postgres, then cache 5 min. The API makes the booking id (UUID v7)."],
-    ["A", "R", "EVALSHA join.lua", "Atomic: status open|live|paused · not already booked here (ub) · party ≤ max · INCR seq · ZADD NX · HSET party, bk, ub."],
+    ["A", "R", "EVALSHA join.lua", "Atomic: status open|live|paused · not already booked here (ub) · party ≤ max · INCR seq · ZADD NX · HSET party, ub; then HSET booking:{id}."],
     ["R", "A", "rank, seq", "Or an error code (EVENT_NOT_OPEN, ALREADY_IN_QUEUE, PARTY_TOO_LARGE).", 1],
     ["A", "Q", "SendMessage persist-booking", "{ bookingId, eventId, userId, partySize, seq, joinedAt }. Sent only after the script succeeds."],
     ["A", "C", "201 BookingSummary { ahead: rank }", "The user's success depends on Redis only.", 1],
@@ -912,7 +912,7 @@ const REDIS = [
   ["live:{eventId}", "PUB/SUB", "—", "one message per queue move", "next / leave / remove / start"],
   ["otp:{channel}:{address}", "HASH", "5 min", "code hash, tries, sentAt", "otp send / verify"],
   ["rl:{action}:{subject}", "counter", "window", "rate limits; numbers in domain rate-limits.ts", "otp, code lookup, booking"],
-  ["bk:{eventId}", "HASH", "—", "bookingId → userId, so remove, no-show and SSE find the queue member before the row lands", "join / remove", 1],
+  ["booking:{bookingId}", "HASH", "—", "one active booking (eventId, userId, partySize, seq, joinedAt, aheadAtJoin): read before the row lands", "join / remove / GET booking", 1],
   ["ub:{eventId}", "HASH", "—", "userId → bookingId of the active booking; HDEL when it ends, so the person can rejoin", "join / next / no-show / leave / close", 1],
 ];
 const PG = [
@@ -949,7 +949,7 @@ const ROAD = [
   ["F0", "Backend skeleton", "Nest boots, health check, docker Postgres + Redis, Drizzle schema + first migration, RedisService, config module.", "add-api-endpoint · db-migration", "Drizzle + pg already in packages/db; ioredis in api."],
   ["F1", "OTP login + session", "Built. Send / verify by phone or email, session cookie in Postgres, route guard, SmsProvider (console in dev), email via Resend, rate limits.", "auth-otp", "SMS vendor and DLT pending; verify a domain in Resend to email anyone."],
   ["F2", "Create event + My events", "Built. Create, edit draft, host lists, code + QR (qrcode, server SVG). No Redis yet.", "add-api-endpoint", "Open queue / Start stay mocked until F5."],
-  ["F3", "Code lookup + booking", "Event page by code, join Lua script, persist job + worker, Notify me.", "queue-engine · worker-job", "New dep to approve: SQS client (+ LocalStack or an in-memory queue locally)."],
+  ["F3", "Code lookup + booking", "Event page by code, join Lua script, persist job + worker, Notify me.", "queue-engine · worker-job", "Built: `@aws-sdk/client-sqs`, ElasticMQ locally, worker main.ts + lambda.ts."],
   ["F4", "Live position + ETA", "SSE route, per-instance subscriber, ETA rules in domain, useLiveBooking.", "queue-engine", "Load-test SSE fan-out early."],
   ["F5", "Host console", "Open queue, start, serve next, remove, (pause, resume, close), status jobs, notify job, host live feed.", "queue-engine · worker-job", "Lifecycle gaps must be settled first."],
   ["F6", "My bookings + leave", "Upcoming / past tabs, leave, Your turn.", "add-api-endpoint", ""],
@@ -974,7 +974,7 @@ const GAPS = [
   ["s", "F5", "How status changes reach Postgres", "Joins are persisted through SQS. Served, left and no_show updates have no stated path, and they may overtake the insert.", "Use one `booking-status` job type. The UPDATE is guarded by status; a missing row fails the item so it retries.", "architecture · skill worker-job"],
   ["s", "F5", "The host queue response does not scale", "`HostEvent.queue` returns the whole queue. At 10K parties that is a large payload and a large ZRANGE on every action.", "Return the first N plus a count; page with the keyset cursor `seq`.", "contracts HostEvent · scale notes"],
   ["d", "F7", "Discover and profile stats are undefined", "Nobody has defined what 'trending' or 'nearby' means, and nearby needs the visitor's location. F7's 'profile stats' has no route or shape.", "Define the rules, and add `lat`/`lng` to the discover query only if nearby stays.", "contracts Discover · web-ui-plan F7"],
-  ["d", "Each slice", "New dependencies need your approval", "Likely needed: a JWT library and cookie parser (F1), an SQS client and LocalStack (F3), a QR library (F2), and the SMS vendor SDK. apps/worker also lacks `@equeue/contracts` for job payloads.", "Approve them slice by slice, as each one comes up.", "CLAUDE.md rules · apps/*/package.json"],
+  ["d", "Each slice", "New dependencies need your approval", "Likely needed: a JWT library and cookie parser (F1), a QR library (F2), and the SMS vendor SDK. apps/worker also lacks `@equeue/contracts` for job payloads.", "Approve them slice by slice, as each one comes up.", "CLAUDE.md rules · apps/*/package.json"],
   ["d", "—", "Open items from the README", "SMS provider, Redis hosting, notify channel (push or SMS), production regions, and whether the scheduler is EventBridge.", "These do not block F0–F2: dev uses a console SMS provider and Redis from docker.", "README Open items"],
 ];
 function renderGaps() {

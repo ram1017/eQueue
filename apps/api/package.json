@@ -24,6 +24,7 @@
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-sqs": "^3.1194.0",
     "@equeue/contracts": "workspace:*",
     "@equeue/db": "workspace:*",
     "@equeue/domain": "workspace:*",

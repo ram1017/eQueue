@@ -32,6 +32,12 @@ export const EnvSchema = z.object({
    * your own Resend account's email; real users need an address on a domain verified in Resend.
    */
   EMAIL_FROM: z.string().min(3).default('eQueue <onboarding@resend.dev>'),
+  /**
+   * SQS queue for `persist-booking` jobs. Defaults to the local ElasticMQ queue from infra/docker-compose.yml; in
+   * production the real SQS queue URL (credentials come from the server's AWS role, never from .env).
+   */
+  SQS_PERSIST_BOOKING_URL: z.url().default('http://localhost:9324/000000000000/persist-booking'),
+  AWS_REGION: z.string().min(1).default('ap-south-1'),
 })
   .refine((env) => env.NODE_ENV !== 'production' || env.RESEND_API_KEY, {
     path: ['RESEND_API_KEY'],
@@ -40,8 +46,17 @@ export const EnvSchema = z.object({
   .refine((env) => env.NODE_ENV !== 'production' || !/@resend\.dev>?$/i.test(env.EMAIL_FROM.trim()), {
     path: ['EMAIL_FROM'],
     message: "EMAIL_FROM must use your own verified domain in production (resend.dev only reaches your own inbox)",
+  })
+  .refine((env) => env.NODE_ENV !== 'production' || !isLocalUrl(env.SQS_PERSIST_BOOKING_URL), {
+    path: ['SQS_PERSIST_BOOKING_URL'],
+    message: 'SQS_PERSIST_BOOKING_URL must be the real SQS queue URL in production',
   });
 export type Env = z.infer<typeof EnvSchema>;
+
+/** A queue on this machine (ElasticMQ in docker), which takes any credentials. */
+export function isLocalUrl(url: string): boolean {
+  return ['localhost', '127.0.0.1'].includes(new URL(url).hostname);
+}
 
 /** Passed to `ConfigModule.forRoot({ validate })`. Unknown variables are dropped. */
 export function validateEnv(raw: Record<string, unknown>): Env {

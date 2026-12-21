@@ -1,22 +1,30 @@
 "use server";
 
 import { IdSchema } from "@equeue/contracts";
+import { isEventCode, normalizeEventCode } from "@equeue/domain";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { JoinRefused, joinQueue, setEventNotify } from "@/lib/api";
 
 export type EventActionResult = { error: string | null };
 
-/** Join an open or live queue, then open the tracker. A refused join comes back as words the visitor can act on. */
-export async function joinQueueAction(eventId: string, partySize: number): Promise<EventActionResult> {
-  if (!IdSchema.safeParse(eventId).success || !Number.isInteger(partySize)) throw new Error("Invalid request");
+/**
+ * Join the queue, then open the tracker. A refused join comes back as words the visitor can act on; someone already
+ * in this queue goes to their tracker instead.
+ */
+export async function joinQueueAction(code: string, partySize: number): Promise<EventActionResult> {
+  const eventCode = normalizeEventCode(code);
+  if (!isEventCode(eventCode) || !Number.isInteger(partySize)) throw new Error("Invalid request");
   let bookingId: string;
   try {
-    bookingId = (await joinQueue(eventId, { partySize })).id;
+    bookingId = (await joinQueue(eventCode, { partySize })).id;
   } catch (error) {
-    if (error instanceof JoinRefused) return { error: error.message };
-    return { error: "Could not join. Check your connection and try again." };
+    if (error instanceof JoinRefused && error.bookingId) bookingId = error.bookingId;
+    else if (error instanceof JoinRefused) return { error: error.message };
+    else return { error: "Could not join. Check your connection and try again." };
   }
+  revalidatePath("/");
+  revalidatePath("/activity");
   redirect(`/queue/${bookingId}`);
 }
 

@@ -1,10 +1,14 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { randomInt } from 'node:crypto';
-import type { CreateEventRequest, EventSummary, HostEvent, UpdateEventRequest } from '@equeue/contracts';
-import { and, asc, type DbHandle, eq, type Event, events, type NewEvent } from '@equeue/db';
+import type { CreateEventRequest, EventSummary, HostEvent, HostQueueEntry, UpdateEventRequest } from '@equeue/contracts';
+import { and, asc, type DbHandle, eq, type Event, events, inArray, type NewEvent, users } from '@equeue/db';
 import { generateEventCode, initialEventStatus } from '@equeue/domain';
 import { apiError } from '../common/api-error.js';
 import { DB_HANDLE } from '../database/database.module.js';
+import { QueueService } from '../queue/queue.service.js';
+
+/** The host's view shows the first parties only; `inQueue` has the full count. Paging comes with the console (F5). */
+export const HOST_QUEUE_LIMIT = 100;
 
 /** Codes are 6 characters from 32 symbols (about a billion), so a clash is rare; a few retries are plenty. */
 export const CODE_ATTEMPTS = 5;
@@ -18,12 +22,15 @@ function secureRandom(): number {
 }
 
 /**
- * Events a host creates and manages (F2). Postgres is the record. The live numbers (`inQueue`, `estWaitMinutes`)
- * come from Redis once queues exist (F3); until then they are 0.
+ * Events a host creates and manages (F2). Postgres is the record; the people waiting come from the Redis queue (F3).
+ * `estWaitMinutes` stays 0 until ETA (F4).
  */
 @Injectable()
 export class EventsService {
-  constructor(@Inject(DB_HANDLE) private readonly handle: DbHandle) {}
+  constructor(
+    @Inject(DB_HANDLE) private readonly handle: DbHandle,
+    @Inject(QueueService) private readonly queue: QueueService,
+  ) {}
 
   /** `POST /events`: a draft, a saved event (queue opens later) or an open queue, with a fresh unique code. */
   async create(hostId: string, request: CreateEventRequest, random: () => number = secureRandom): Promise<EventSummary> {
@@ -64,12 +71,33 @@ export class EventsService {
   /** `GET /me/events`: every event this host made, drafts included, soonest first. */
   async listForHost(hostId: string): Promise<EventSummary[]> {
     const rows = await this.handle.db.select().from(events).where(eq(events.hostId, hostId)).orderBy(asc(events.startsAt));
-    return rows.map(toSummary);
+    const counts = await this.queue.waitingCounts(rows.map((row) => row.id));
+    return rows.map((row, i) => toSummary(row, counts[i]));
   }
 
   /** `GET /me/events/:id`: one of this host's events with everything the console shows. */
   async getForHost(hostId: string, eventId: string): Promise<HostEvent> {
-    return toHostEvent(await this.findOwned(hostId, eventId));
+    const row = await this.findOwned(hostId, eventId);
+    const [[inQueue], parties] = await Promise.all([
+      this.queue.waitingCounts([row.id]),
+      this.queue.waitingParties(row.id, HOST_QUEUE_LIMIT),
+    ]);
+    const names = await this.namesOf(parties.map((party) => party.userId));
+    const queue: HostQueueEntry[] = parties.map((party, i) => ({
+      bookingId: party.bookingId,
+      position: i + 1,
+      name: names.get(party.userId) ?? 'Guest',
+      partySize: party.partySize,
+      joinedAt: party.joinedAt,
+    }));
+    return toHostEvent(row, inQueue, queue);
+  }
+
+  /** Display names for the queue. People who have not set a name yet show as "Guest". */
+  private async namesOf(userIds: string[]): Promise<Map<string, string>> {
+    if (!userIds.length) return new Map();
+    const rows = await this.handle.db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds));
+    return new Map(rows.flatMap((row) => (row.name ? [[row.id, row.name] as const] : [])));
   }
 
   /** Someone else's event answers exactly like a missing one, so ids cannot be probed. */
@@ -117,7 +145,7 @@ function isCodeClash(error: unknown): boolean {
   return false;
 }
 
-export function toSummary(row: Event): EventSummary {
+export function toSummary(row: Event, inQueue = 0): EventSummary {
   return {
     id: row.id,
     code: row.code,
@@ -125,21 +153,20 @@ export function toSummary(row: Event): EventSummary {
     venue: row.place,
     startsAt: row.startsAt.toISOString(),
     status: row.status,
-    // TODO(F3): ZCARD queue:{id} and the pace from stats:{id}.
-    inQueue: 0,
+    inQueue,
+    // TODO(F4): the pace from stats:{id}.
     estWaitMinutes: 0,
     maxGroupSize: row.maxPartySize,
     ...(row.queueOpensAt && { queueOpensAt: row.queueOpensAt.toISOString() }),
   };
 }
 
-export function toHostEvent(row: Event): HostEvent {
+export function toHostEvent(row: Event, inQueue = 0, queue: HostQueueEntry[] = []): HostEvent {
   return {
-    ...toSummary(row),
+    ...toSummary(row, inQueue),
     ...(row.lat !== null && row.lng !== null && { lat: row.lat, lng: row.lng }),
     ...(row.details.description && { description: row.details.description }),
     ...(row.minPerPerson !== null && { minPerPerson: row.minPerPerson }),
-    // TODO(F3): the parties in queue:{id}, with names and booking ids.
-    queue: [],
+    queue,
   };
 }

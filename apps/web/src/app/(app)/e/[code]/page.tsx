@@ -71,7 +71,7 @@ export default async function EventPage({ params }: PageProps<"/e/[code]">) {
 
         {/* The one thing to do, beside the details on wide screens, under them on phones. */}
         <aside className="h-fit rounded-3xl border border-line bg-white/[0.04] p-5 lg:sticky lg:top-24">
-          {view.cta.kind === "join" && <JoinForm eventId={event.id} maxGroupSize={view.cta.maxGroupSize} />}
+          {view.cta.kind === "join" && <JoinForm code={event.code} maxGroupSize={view.cta.maxGroupSize} />}
           {view.cta.kind === "notify" && <NotifyButton eventId={event.id} code={event.code} on={view.cta.on} />}
           {view.cta.kind === "joined" && (
             <div className="space-y-3 text-center">

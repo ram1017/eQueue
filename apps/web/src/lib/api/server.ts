@@ -13,14 +13,14 @@ export function serverGet(path: string): Promise<unknown> {
 }
 
 /**
- * POST or PUT from server actions, with the visitor's cookies. Next has already checked the action came from this
+ * POST, PUT or DELETE from server actions, with the visitor's cookies. Next has already checked the action came from this
  * site; the API's own cross-site check lets server-to-server calls through (they send no Origin header).
  */
-export function serverSend(method: "POST" | "PUT", path: string, body: unknown): Promise<unknown> {
+export function serverSend(method: "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<unknown> {
   return call(method, path, body);
 }
 
-async function call(method: "GET" | "POST" | "PUT", path: string, body?: unknown): Promise<unknown> {
+async function call(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<unknown> {
   const cookieHeader = (await cookies()).toString();
   let response: Response;
   try {

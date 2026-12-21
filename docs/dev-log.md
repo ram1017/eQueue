@@ -6,6 +6,50 @@ Entry template: **Built** · **New ideas** · **Challenges and fixes** · **Deci
 
 ---
 
+## 2026-12-21 · F3: event page by code, joining a queue, saving bookings, Notify me
+
+### Built
+- **Your decisions:** AWS (SQS + Lambda); include basic booking reads; ElasticMQ locally; only `@aws-sdk/client-sqs` added.
+- **Infra:** ElasticMQ (local SQS) in `infra/docker-compose.yml`, queues `persist-booking` and its dead-letter queue `persist-booking-dlq` in `infra/elasticmq.conf`.
+- **Contracts:** `PersistBookingJob` (`jobs.ts`), booking error codes, `NotifyResponse`, `NOTIFY_NOT_ALLOWED`.
+- **Domain:** `uuidv7()`.
+- **API** (new folders `queue/`, `jobs/`, `bookings/`, `visitor/`):
+  - `GET /events/by-code/:code`: the event page, cached in Redis for 5 minutes, with rate limits (wrong codes have their own).
+  - `POST /events/by-code/:code/bookings`: rate limits, the Lua join script, then the SQS job.
+  - `GET /bookings/:id` (works before the row is saved, from Redis) and `GET /me/bookings?tab=`.
+  - `PUT` / `DELETE /events/:id/notify`, `GET /me/notify`.
+  - Host pages now show the real people waiting (`inQueue`, first 100 of the queue with names).
+- **Worker:** the sample HTTP app is replaced by a standalone NestJS app: `handlers/persist-booking.ts`, `main.ts` (reads ElasticMQ locally), `lambda.ts` (for AWS). `pnpm dev` now starts it too.
+- **Web:** the event page, Join, Notify me, the tracker and My bookings use the real API. Someone already in the queue who taps Join goes to their tracker.
+- **Tests:** domain 69, API unit 29, API e2e 56 (11 new: event page, join refusals, rate limits, 50 people joining at once, one person tapping 8 times at once, reads, Notify me), worker 1 + 6 e2e (repeat delivery, partial failure, empty batch, rejoin retry, reading a real queue), web 156. By hand: signed in with two test phones on a spare port, created an event, joined; the worker saved the row within 2 seconds. Test data deleted.
+
+### New ideas, in plain words
+- **SQS message lifecycle:** the worker receives a message, which hides it for 30 seconds (visibility timeout). If the worker deletes it, it is done; if not, it comes back to be tried again. After 5 tries it moves to the dead-letter queue, a holding pen for a person to inspect.
+- **Partial batch failure:** a batch of 10 messages where 1 fails: only that 1 comes back, the 9 good ones are deleted.
+- **Long polling:** the worker asks "anything for me?" and SQS waits up to 20 seconds before saying no, so an empty queue costs almost nothing.
+- **Lua script:** Redis runs the whole join as one step, so two taps at the same moment cannot both get in. The test with 8 simultaneous taps proves it.
+- **Hash tag:** the `{...}` part of a Redis key decides which server holds it in a cluster; all keys of one event share it.
+
+### Challenges and fixes
+- **Your `.env` has a Resend key**, so my by-hand test first tried to email codes to `example.com` addresses (Resend refused; nothing was sent). I used test phone numbers instead, whose codes only print in the API log.
+- **Sign-in tests empty Redis database 15** while other test files run, so the queue tests use their own database (14).
+- **The worker folder lost `test/`** when I removed the sample test; recreated it.
+
+### Known gaps (later slices)
+- Leaving a real booking (F6) still goes to the mock, so "Leave" on a real booking fails until F6.
+- No ETA (F4) and no live updates (F4): the tracker shows the position when the page loads.
+- If an SQS send fails, the row is missing until the reconcile job exists (hardening). It is logged as an error.
+- Search and discovery (F7) still use mock events.
+
+### Your next steps
+1. `docker compose -f infra/docker-compose.yml up -d` (adds the local SQS), then `pnpm dev`.
+2. Try it: create an event with "open queue now", then sign in as someone else (another browser), enter the code, join. Watch the worker log "persist-booking" quietly save it; the host page shows the person.
+3. Optional, for production docs: add to `.env.example`:
+   `SQS_PERSIST_BOOKING_URL=http://localhost:9324/000000000000/persist-booking` and `AWS_REGION=ap-south-1` (both have these defaults in development).
+4. Review and commit.
+
+---
+
 ## 2026-12-21 · Rejoin an event after leaving
 
 ### Built

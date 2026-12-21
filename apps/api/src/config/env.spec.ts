@@ -14,7 +14,16 @@ describe('validateEnv', () => {
       PORT: 4000,
       WEB_ORIGINS: ['http://localhost:3000'],
       EMAIL_FROM: 'eQueue <onboarding@resend.dev>',
+      SQS_PERSIST_BOOKING_URL: 'http://localhost:9324/000000000000/persist-booking',
+      AWS_REGION: 'ap-south-1',
     });
+  });
+
+  it('refuses the local SQS queue in production', () => {
+    const production = { ...valid, NODE_ENV: 'production', RESEND_API_KEY: 're_x', EMAIL_FROM: 'eQueue <no-reply@equeue.in>' };
+    expect(() => validateEnv(production)).toThrow(/SQS_PERSIST_BOOKING_URL/);
+    const realQueue = 'https://sqs.ap-south-1.amazonaws.com/123456789012/persist-booking';
+    expect(validateEnv({ ...production, SQS_PERSIST_BOOKING_URL: realQueue }).SQS_PERSIST_BOOKING_URL).toBe(realQueue);
   });
 
   it('turns PORT text into a number', () => {
@@ -62,8 +71,14 @@ describe('validateEnv', () => {
     expect(() => validateEnv({ ...valid, NODE_ENV: 'production', RESEND_API_KEY: 're_123' })).toThrow(/EMAIL_FROM/);
   });
 
-  it('accepts production with a key and an own-domain sender', () => {
-    const env = validateEnv({ ...valid, NODE_ENV: 'production', RESEND_API_KEY: 're_123', EMAIL_FROM: 'eQueue <no-reply@equeue.in>' });
+  it('accepts production with a key, an own-domain sender and a real queue', () => {
+    const env = validateEnv({
+      ...valid,
+      NODE_ENV: 'production',
+      RESEND_API_KEY: 're_123',
+      EMAIL_FROM: 'eQueue <no-reply@equeue.in>',
+      SQS_PERSIST_BOOKING_URL: 'https://sqs.ap-south-1.amazonaws.com/123456789012/persist-booking',
+    });
     expect(env.EMAIL_FROM).toBe('eQueue <no-reply@equeue.in>');
   });
 });

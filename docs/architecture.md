@@ -5,14 +5,17 @@ Web (Next.js) and Mobile (Expo) call the API. Only the API and worker touch Post
 API (NestJS) -> Redis (live queue, cache, pub/sub) and -> SQS (persist jobs). Worker consumes SQS and writes Postgres.
 
 ## Booking flow
+Built in F3 (`apps/api/src/bookings`, `queue`, `jobs`; `apps/worker/src/handlers/persist-booking.ts`).
 1. Authenticated user posts `POST /events/by-code/:code/bookings` with `{ partySize }` (contract `JoinQueueRequest`). By code, so the API reads the same cache as the event page.
-2. Rate limits `JOIN_LIMITS` (per user, per IP; `packages/domain/src/rate-limits.ts`). Read the event from cache `event:{code}` (miss: Postgres, then cache 5 min). The cache gives `eventId` and `maxPartySize`; the status is checked in step 4.
-3. The API makes the booking id (UUID v7: starts with the time, so ids sort by join time; our own small function in `packages/domain`, no dependency).
-4. Lua join script, one atomic step: reject unless the event accepts joins (`stats:{eventId}` status `open`, `live` or `paused`); reject if `ub:{eventId}` already has the user (one active booking per person per event; after leaving or being served they can join again, as a new booking at the back of the line; a person may queue in any number of events); reject if party size over max; `INCR seq:{eventId}`; `ZADD NX queue:{eventId} seq userId`; `HSET party:{eventId} userId size`; `HSET bk:{eventId} bookingId userId`; `HSET ub:{eventId} userId bookingId`; return rank and seq.
-5. Only after the script succeeds: send the persist job `{ bookingId, eventId, userId, partySize, seq, joinedAt }` to SQS. A refused join never sends a job. The answer to the user depends only on Redis.
-6. Worker batch-inserts into `bookings` with the given id and `ON CONFLICT (id) DO NOTHING`, so a repeated job does nothing. A rejoin can reach the worker before the old booking's `left` update; the partial unique index then refuses it (`23505`), and the worker fails that item so SQS retries it after the update.
-7. Position is never stored in Postgres: it is the Redis rank.
-8. Until the row lands, `GET /bookings/:id` and the live stream answer from Redis (`bk:{eventId}`, `party:{eventId}`, rank); the booking id is known, so there is no 404 gap.
+2. Rate limits `JOIN_LIMITS` (per user, per IP; `packages/domain/src/rate-limits.ts`), counted on every attempt. Read the event from cache `event:{code}` (miss: Postgres, then cache 5 min; drafts are never cached or shown). `HSETNX stats:{eventId} status` from the event, so a new event (or a Redis that lost its data) has a status for the script.
+3. The API makes the booking id (`uuidv7` in `packages/domain`: starts with the time, so ids sort by join time).
+4. Lua join script, one atomic step: reject unless the event accepts joins (`stats:{eventId}` status `open`, `live` or `paused`); reject if `ub:{eventId}` already has the user (one active booking per person per event, answered with their `bookingId`; after leaving or being served they can join again, as a new booking at the back of the line; a person may queue in any number of events); reject if party size over max; `INCR seq:{eventId}`; `ZADD NX queue:{eventId} seq userId`; `HSET party:{eventId} userId size`; `HSET ub:{eventId} userId bookingId`; return rank and seq.
+5. `HSET booking:{bookingId}` (eventId, userId, partySize, seq, joinedAt, aheadAtJoin). Outside the script because its key has no event hash tag.
+6. Only after the script succeeds: send the persist job `{ bookingId, eventId, userId, partySize, seq, joinedAt }` to SQS. A refused join never sends a job. The answer to the user depends only on Redis: if the send fails, the API logs an error and still answers 201; the reconcile job (hardening) will find the missing row.
+7. Worker batch-inserts into `bookings` with the given id and `ON CONFLICT (id) DO NOTHING`, so a repeated job does nothing, and deletes the person's `event_notify` row for that event. If the batch insert fails it saves one at a time, and only the records that fail are retried. A rejoin can reach the worker before the old booking's `left` update; the partial unique index then refuses it (`23505`), and that record is retried after the update. After 5 tries a message moves to `persist-booking-dlq`.
+8. Position is never stored in Postgres: it is the Redis rank.
+9. Until the row lands, `GET /bookings/:id` answers from Redis (`booking:{bookingId}` and the rank); the booking id is known, so there is no 404 gap. `GET /me/bookings` reads Postgres, so a booking appears there once saved (normally well under a second).
+10. Local: SQS is ElasticMQ in `infra/docker-compose.yml` (queues in `infra/elasticmq.conf`); `apps/worker/src/main.ts` long-polls it. Production: Lambda with an SQS trigger and ReportBatchItemFailures (`apps/worker/src/lambda.ts`).
 
 ## Event lifecycle: what host and visitor see
 Rules: `packages/domain/src/event-lifecycle.ts`. Nothing changes stage on its own; the host presses each step.
@@ -38,13 +41,15 @@ Rules: `packages/domain/src/event-lifecycle.ts`. Nothing changes stage on its ow
 Host Next: one Lua script marks the called person served, pops the head into `called:{eventId}`, publishes ONE message on `live:{eventId}`. Each API instance holds the SSE connections for its users, recomputes their rank (ZRANK) and ETA and pushes. No per-user pub/sub messages.
 
 ## Redis keys
+An event's keys contain `{eventId}` with literal braces: a Redis Cluster hash tag, so the scripts that touch several of them keep working on a cluster. Names: `apps/api/src/queue/queue-keys.ts`.
+
 | Key | Type | Purpose |
 |---|---|---|
 | `queue:{eventId}` | ZSET | member userId, score seq (rank 0 = next up); waiting only |
 | `called:{eventId}` | STRING | bookingId of the person called now ("Your turn"); empty when nobody is called |
 | `seq:{eventId}` | counter | strict ordering, no ties |
 | `party:{eventId}` | HASH | userId -> group size |
-| `bk:{eventId}` | HASH | bookingId -> userId: host actions and `GET /bookings/:id` arrive with a bookingId, before the Postgres row may exist |
+| `booking:{bookingId}` | HASH | one active booking: eventId, userId, partySize, seq, joinedAt, aheadAtJoin. Host actions and `GET /bookings/:id` arrive with a bookingId, before the Postgres row may exist. F5 deletes it when the booking ends |
 | `ub:{eventId}` | HASH | userId -> bookingId of the ACTIVE booking: "already in this queue?" check and the visitor's own booking. `HDEL` when the booking ends (served, no-show, left, close), so the person can join again |
 | `stats:{eventId}` | HASH | avg_min, samples, head, status |
 | `event:{code}` | JSON | event cache, 5 min TTL; the only event cache (join is by code). `DEL` on every status change |
@@ -68,7 +73,7 @@ Home tabs (Upcoming, Scheduled, Past, Create) are queries on these tables, not s
 One field takes a phone or an email (`parseContact` in `packages/domain`: an @ means email). `POST /auth/otp/send {contact}` → code in `otp:{channel}:{address}`; a phone goes through `SmsProvider` (console in dev, vendor TBD), an email through `EmailSender` → Resend's HTTP API (`POST https://api.resend.com/emails` with `RESEND_API_KEY`, sender `EMAIL_FROM`; text in `apps/api/src/auth/otp-email.ts`; console in dev when the key is unset). `POST /auth/otp/verify` → upsert the user, create a session, set the `sid` cookie (`__Host-sid` in production). Every route needs a session unless marked `@Public()`. The web app calls the API through its `/api/*` rewrite; `apps/web/src/proxy.ts` guards pages and forwards the client IP. Production needs a load balancer or platform that sets `X-Forwarded-For`.
 
 ## Recovery
-Redis lost: rebuild `queue:{eventId}` from `bookings WHERE status = 'waiting' ORDER BY seq`, `called:{eventId}` from the `called` row, and `party`, `bk`, `ub` from the same rows. A scheduled reconcile job compares Redis counts with Postgres.
+Redis lost: rebuild `queue:{eventId}` from `bookings WHERE status = 'waiting' ORDER BY seq`, `called:{eventId}` from the `called` row, `party`, `ub` and `booking:{id}` from the same rows, and `seq:{eventId}` from the highest saved seq. A scheduled reconcile job compares Redis counts with Postgres.
 
 ## Scale notes (10K bookings per event)
 About 17 writes/s average for a 10-minute rush. One Postgres is enough; no NoSQL. Partition `bookings` by month only past ~100M rows. Keyset paging on `seq`, never OFFSET. Lambda needs the Neon pooled URL.

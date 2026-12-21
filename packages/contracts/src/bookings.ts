@@ -55,3 +55,18 @@ export type MyBookingsResponse = z.infer<typeof MyBookingsResponseSchema>;
  */
 export const JoinQueueRequestSchema = z.object({ partySize: z.number().int().positive() });
 export type JoinQueueRequest = z.infer<typeof JoinQueueRequestSchema>;
+
+/**
+ * Stable error codes of the booking routes: `EVENT_NOT_FOUND` (404, no such code, or a draft), `EVENT_NOT_OPEN` (409,
+ * the queue is not open, live or paused), `ALREADY_IN_QUEUE` (409, you have an active booking here; the body carries its
+ * `bookingId`), `PARTY_TOO_LARGE` (422, over the event's `maxGroupSize`), `BOOKING_NOT_FOUND` (404, no such booking,
+ * or not yours). Rate limits answer 429 `RATE_LIMITED`.
+ */
+export const BookingErrorCodeSchema = z.enum([
+  "EVENT_NOT_FOUND",
+  "EVENT_NOT_OPEN",
+  "ALREADY_IN_QUEUE",
+  "PARTY_TOO_LARGE",
+  "BOOKING_NOT_FOUND",
+]);
+export type BookingErrorCode = z.infer<typeof BookingErrorCodeSchema>;

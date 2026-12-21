@@ -1,5 +1,6 @@
 import { EventSummarySchema, type BookingSummary, type EventPage, type EventSummary } from "@equeue/contracts";
 import { acceptsJoins, acceptsNotify } from "@equeue/domain";
+import { JoinRefused } from "../errors";
 import { buildMockData } from "./data";
 import { addToMockQueue, dropFromMockQueue, mockHostedEvent, mockHostedEvents, mockQueueOutcome } from "./store";
 
@@ -72,10 +73,9 @@ export function eventPageByCode(nowMs: number, code: string): EventPage | null {
   };
 }
 
-/** Why a join was refused, in words the visitor can act on. */
-export class JoinRefused extends Error {}
+export { JoinRefused };
 
-/** `POST /events/:id/bookings`. Only while the queue is open or live, one booking per event, at most three at once. */
+/** `POST /events/:id/bookings`. Only while the queue accepts joins, one active booking per event. */
 export function joinMockQueue(
   nowMs: number,
   eventId: string,
