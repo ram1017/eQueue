@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { AuthenticationModule } from '@nestjs/authentication';
 import type { Env } from '../config/env.js';
 import { UsersModule } from '../users/users.module.js';
+import { trustedWebOrigins } from '../config/trusted-origins.js';
 import { AuthController } from './auth.controller.js';
 import { ConsoleEmailSender, EmailSender, ResendEmailSender } from './email.sender.js';
 import { OtpService } from './otp.service.js';
@@ -27,7 +28,8 @@ import { ConsoleSmsProvider, SmsProvider } from './sms.provider.js';
           // Production: `__Host-sid`, Secure. Locally: plain `sid`, so phones on the LAN (http://192.168…) work too.
           cookie: { secure: config.get('NODE_ENV', { infer: true }) === 'production' },
           // The web app calls the API through its own /api proxy; these origins may still sign in and send writes.
-          trustedOrigins: config.get('WEB_ORIGINS', { infer: true }),
+          // In development, this computer's LAN addresses too, so phones on the same Wi-Fi can sign in.
+          trustedOrigins: trustedWebOrigins(config.get('WEB_ORIGINS', { infer: true }), config.get('NODE_ENV', { infer: true })),
           metadata: (request) => ({ userAgent: request.headers['user-agent'] ?? null }),
         },
       }),

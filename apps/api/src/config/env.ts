@@ -15,7 +15,8 @@ export const EnvSchema = z.object({
   AUTH_SECRET: z.string().min(32, 'AUTH_SECRET must be at least 32 characters (openssl rand -base64 32)'),
   /**
    * Web app origins allowed to sign in and use the session cookie for POST/PUT/DELETE, comma-separated.
-   * Add a LAN address to test on a phone: http://localhost:3000,http://192.168.1.20:3000
+   * In development this computer's LAN addresses are added automatically (config/trusted-origins.ts), so a phone on the
+   * same Wi-Fi works without listing them.
    */
   WEB_ORIGINS: z
     .string()

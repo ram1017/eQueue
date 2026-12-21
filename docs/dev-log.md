@@ -6,6 +6,24 @@ Entry template: **Built** · **New ideas** · **Challenges and fixes** · **Deci
 
 ---
 
+## 2026-12-21 · Sign in from a phone on the same Wi-Fi
+
+### Built
+- In development the API now trusts this computer's own LAN addresses (e.g. `http://192.168.1.12:3000`) next to `WEB_ORIGINS`, so a phone can sign in without editing `.env` (`apps/api/src/config/trusted-origins.ts`). Production and tests still use `WEB_ORIGINS` exactly.
+- Tests: 3 unit tests. By hand: verify from `http://192.168.1.12:3000` signs in; from another origin it is refused with 403.
+
+### New ideas, in plain words
+- **Origin check:** the browser says which site a request comes from (`Origin`). The API only lets listed sites sign in or change things with your cookie, so another website cannot act as you.
+
+### Challenges and fixes
+- **The phone was refused** ("Cross-origin sign-in refused"): its page came from 192.168.1.12, which was not on the list.
+- **Noticed, not changed:** a sign-in from a refused origin still uses up the code; the visitor must ask for a new one.
+
+### Your next steps
+1. Restart `pnpm dev` (the API reads the list at startup), then sign in on the phone again.
+
+---
+
 ## 2026-12-21 · F3: event page by code, joining a queue, saving bookings, Notify me
 
 ### Built
