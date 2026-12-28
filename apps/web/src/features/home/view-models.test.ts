@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildMockData } from "@/lib/api/mocks/data";
 import { selectBookings, selectDiscover } from "@/lib/api/mocks/queries";
-import { bookingToTicket, discoverToCard, groupHostedEvents, hostEventToTicket } from "./view-models";
+import { bookingToTicket, discoverToCard, formatDistance, groupHostedEvents, hostEventToTicket } from "./view-models";
 
 const NOW = Date.UTC(2026, 11, 14, 9, 37); // 15:07 in India
 const data = buildMockData(NOW);
@@ -128,5 +128,19 @@ describe("discoverToCard", () => {
     expect(card.subtitle).toBe("Riverside Park · Tomorrow");
     expect(card.detail).toBe("Queue not open yet · starts 6:00 am");
     expect(card.badge).toEqual({ label: "Nearby", tone: "neutral" });
+  });
+
+  it("nearby: how far instead of the day; opening soon has its own chip", () => {
+    expect(discoverToCard({ ...cafe, reason: "nearby", distanceKm: 2.34 }, NOW).subtitle).toBe("Brew Lab · 2.3 km away");
+    expect(discoverToCard({ ...yoga, reason: "soon" }, NOW).badge).toEqual({ label: "Opening soon", tone: "neutral" });
+  });
+});
+
+describe("formatDistance", () => {
+  it("metres under 1 km (never below 100 m), km with one decimal above", () => {
+    expect(formatDistance(0.04)).toBe("100 m away");
+    expect(formatDistance(0.76)).toBe("800 m away");
+    expect(formatDistance(1)).toBe("1.0 km away");
+    expect(formatDistance(12.345)).toBe("12.3 km away");
   });
 });

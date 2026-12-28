@@ -36,6 +36,13 @@
       "when": 1797852529901,
       "tag": "0004_notify_email",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798436655575,
+      "tag": "0005_events_search",
+      "breakpoints": true
     }
   ]
 }

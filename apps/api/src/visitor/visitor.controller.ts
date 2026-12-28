@@ -1,4 +1,4 @@
-import { Controller, Delete, Get, Inject, Ip, Param, ParseUUIDPipe, Put } from '@nestjs/common';
+import { Controller, Delete, Get, Inject, Ip, Param, ParseUUIDPipe, Put, Query } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import {
   ApiConflictResponse,
@@ -8,16 +8,51 @@ import {
   ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import type { EventPage, EventSummary, NotifyResponse } from '@equeue/contracts';
+import {
+  type DiscoverEvent,
+  type DiscoverQuery,
+  DiscoverQuerySchema,
+  type EventPage,
+  type EventSearchQuery,
+  EventSearchQuerySchema,
+  type EventSummary,
+  type NotifyResponse,
+} from '@equeue/contracts';
 import type { User } from '@equeue/db';
+import { DiscoveryService } from './discovery.service.js';
 import { VisitorService } from './visitor.service.js';
 
-/** What a visitor sees of an event (F3). Signed in, like every route: identity is what makes limits fair. */
+/** What a visitor sees of an event (F3), and finding events (F7). Signed in, like every route: identity is what makes limits fair. */
 @ApiTags('visitor')
 @ApiUnauthorizedResponse({ description: 'No session' })
 @Controller()
 export class VisitorController {
-  constructor(@Inject(VisitorService) private readonly visitor: VisitorService) {}
+  constructor(
+    @Inject(VisitorService) private readonly visitor: VisitorService,
+    @Inject(DiscoveryService) private readonly discovery: DiscoveryService,
+  ) {}
+
+  @Get('events')
+  @ApiOkResponse({ description: 'EventList: name or place contains q, or the code starts with it; open events when q is empty' })
+  @ApiTooManyRequestsResponse({ description: 'RATE_LIMITED' })
+  search(
+    @CurrentUser() user: User,
+    @Query({ schema: EventSearchQuerySchema }) query: EventSearchQuery,
+    @Ip() ip: string,
+  ): Promise<EventSummary[]> {
+    return this.discovery.search(user.id, ip, query.q);
+  }
+
+  @Get('events/discover')
+  @ApiOkResponse({ description: 'DiscoverList: nearby (with lat/lng), trending and opening soon, best first' })
+  @ApiTooManyRequestsResponse({ description: 'RATE_LIMITED' })
+  discover(
+    @CurrentUser() user: User,
+    @Query({ schema: DiscoverQuerySchema }) query: DiscoverQuery,
+    @Ip() ip: string,
+  ): Promise<DiscoverEvent[]> {
+    return this.discovery.discover(user.id, ip, query);
+  }
 
   @Get('events/by-code/:code')
   @ApiOkResponse({ description: 'EventPage: the event, people waiting, your booking and Notify me setting' })

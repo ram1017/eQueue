@@ -35,6 +35,11 @@ export const events = pgTable(
   (t) => [
     // GET /me/events lists a host's events.
     index("events_host_id_idx").on(t.hostId),
+    // GET /events?q= matches name and place with ILIKE '%…%': trigram indexes (extension pg_trgm, created in migration
+    // 0005) keep that fast at any size. Search and discover also filter by status.
+    index("events_name_trgm_idx").using("gin", sql`${t.name} gin_trgm_ops`),
+    index("events_place_trgm_idx").using("gin", sql`${t.place} gin_trgm_ops`),
+    index("events_status_idx").on(t.status),
     check("events_lat_lng_together", sql`(${t.lat} is null) = (${t.lng} is null)`),
     check("events_max_party_size_positive", sql`${t.maxPartySize} > 0`),
     check("events_min_per_person_positive", sql`${t.minPerPerson} is null or ${t.minPerPerson} > 0`),

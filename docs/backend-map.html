@@ -546,9 +546,9 @@ const ENDPOINTS = [
     sum: "Built in F1. Set the name; the web asks for it right after the first sign-in (/welcome).",
     req: "UpdateMeRequest { name: 1-40 chars }", res: "Me", touches: ["pg"],
     steps: [["pg", "`UPDATE users SET name`"]], err: [["VALIDATION_FAILED", 400, "Empty or too long"]], src: "contracts/users.ts" },
-  { id: "me-stats", m: "GET", path: "/me/stats", mod: "me", slice: "F7", auth: "Signed in", proto: "REST", st: "proposed",
-    sum: "Profile numbers for screen F (bookings made, served, events hosted). F7 names 'profile stats' but no route or shape exists.",
-    req: "—", res: "TBD", touches: ["pg"], steps: [["pg", "Aggregates over bookings and events by user"]], err: [], src: "gap · web-ui-plan F7" },
+  { id: "me-stats", m: "GET", path: "/me/stats", mod: "me", slice: "F7", auth: "Signed in", proto: "REST", st: "contract",
+    sum: "Profile numbers: bookings, attended, no-shows, events hosted (drafts excluded). Counted in Postgres.",
+    req: "—", res: "MeStats", touches: ["pg"], steps: [["pg", "`count(*) FILTER (WHERE status …)` over bookings by user; `count(*)` of events by host, not draft"]], err: [], src: "contracts MeStatsSchema" },
 
   { id: "create", m: "POST", path: "/events", mod: "host", slice: "F2", auth: "Signed in", proto: "REST", st: "contract", flow: "create",
     sum: "Built in F2. Create an event. A draft stays hidden; a published one is either open now or 'Saved' (scheduled) for later.",
@@ -613,15 +613,15 @@ const ENDPOINTS = [
     steps: [["domain", "`normalizeEventCode()` + `isEventCode()`"], ["redis", "Rate limit `EVENT_LOOKUP_LIMITS` (`rl:lookup:user`, `rl:lookup:ip`; wrong codes also `rl:lookup-miss:user`)"], ["redis", "`GET event:{code}`; on a miss read Postgres, `SET EX 300`"], ["redis", "`stats:{id}` (cached 1–2 s) + `ZCARD` → inQueue, estWaitMinutes"], ["pg", "Per-visitor, never cached: event_notify row → notify; active booking → myBookingId"]],
     err: [["EVENT_NOT_FOUND", 404, "Unknown code, or a draft"], ["RATE_LIMITED", 429, "Code guessing"]], src: "architecture · contracts EventPageSchema" },
   { id: "search", m: "GET", path: "/events?q=", mod: "visitor", slice: "F7", auth: "Signed in", proto: "REST", st: "contract",
-    sum: "One search box that matches event name and code. An empty query lists open events.",
+    sum: "One search box: name or place contains it (any case), or the code starts with it; exact code first. Saved, open, live or paused events only. Empty query: open events, shortest wait first. At most 30.",
     req: "EventSearchQuery { q?: string ≤ 60 }", res: "EventList", touches: ["pg", "redis"],
-    steps: [["pg", "Trigram index on name; exact match on code; keyset paging"], ["redis", "Pipeline inQueue / est wait per row"]],
-    err: [], src: "contracts · owner decision 7 (search)" },
+    steps: [["redis", "Rate limit `SEARCH_LIMITS` (`rl:search:user`, `rl:search:ip`), shared with discover"], ["pg", "`name ILIKE '%q%' OR place ILIKE '%q%' OR code LIKE 'Q%'`, and from 3 characters `q <% name OR q <% place` (word_similarity ≥ 0.55, set per transaction): all served by the trigram GIN indexes (pg_trgm, migration 0005). Order: exact code, substring, closeness, soonest"], ["redis", "Pipeline inQueue / est wait per row"]],
+    err: [["RATE_LIMITED", 429, "Over SEARCH_LIMITS"]], src: "apps/api/src/visitor/discovery.service.ts" },
   { id: "discover", m: "GET", path: "/events/discover", mod: "visitor", slice: "F7", auth: "Signed in", proto: "REST", st: "contract",
-    sum: "Events worth joining for the home screen, each with a reason: trending or nearby.",
-    req: "—", res: "DiscoverList (EventSummary + reason)", touches: ["pg", "redis"],
-    steps: [["pg", "Candidate open/live events"], ["redis", "Rank 'trending' by queue size / growth"], ["api", "'nearby' needs the visitor's location, which the request does not carry"]],
-    err: [], note: "The rules for trending and nearby are not defined yet.", src: "contracts DiscoverEventSchema" },
+    sum: "Events worth joining for the home screen, each with a reason: nearby (pin within 10 km of the location sent), trending (≥ 10 waiting), soon (saved, opens within 48 h). Never your own events or ones you are in. At most 12.",
+    req: "DiscoverQuery { lat?, lng? } (both or neither; rounded to ~1 km by the web; never stored)", res: "DiscoverList (EventSummary + reason, distanceKm for nearby)", touches: ["pg", "redis"],
+    steps: [["pg", "Up to 200 findable events by others, soonest first"], ["redis", "Pipeline queue sizes and `ub` (already in?)"], ["domain", "`rankDiscover`: reason, then closest / longest / soonest"]],
+    err: [["VALIDATION_FAILED", 400, "Half a location"], ["RATE_LIMITED", 429, "Over SEARCH_LIMITS"]], src: "packages/domain/src/discover.ts" },
 
   { id: "join", m: "POST", path: "/events/by-code/:code/bookings", mod: "bookings", slice: "F3", auth: "Signed in", proto: "REST", st: "contract", flow: "join",
     sum: "Join an open, live or paused queue. Success depends on Redis only; Postgres is written by the worker.",
@@ -959,7 +959,7 @@ const ROAD = [
   ["F4", "Live position + ETA (built)", "SSE route, per-instance subscriber, ETA rules in domain, useLiveBooking; plus Start and Next with the booking-status job.", "queue-engine", "Load-test SSE fan-out early."],
   ["F5", "Host console (built)", "Open queue, pause, resume, close, no-show, remove, event-closed and notify-queue-open jobs (email via Resend), host live feed.", "queue-engine · worker-job", "No automatic no-show yet."],
   ["F6", "My bookings + leave (built)", "Upcoming / past tabs, leave (waiting or called), Your turn.", "add-api-endpoint", "Paging of the past tab later."],
-  ["F7", "Profile + search", "Search (trigram), discover, profile stats.", "add-api-endpoint", "Stats route and discover rules are undefined."],
+  ["F7", "Profile + search (built)", "Search (trigram), discover (nearby on request, trending, opening soon), profile stats.", "add-api-endpoint", "Discover ranks the 200 soonest candidates: a city-wide index comes with scale."],
 ];
 function renderRoad() {
   $("#road").innerHTML = ROAD.map(([k, t, d, sk, n]) => {
@@ -977,7 +977,6 @@ function renderRoad() {
 const GAPS = [
   ["s", "F1", "No auth contracts yet", "There are no zod schemas for send and verify, no refresh or logout routes, and no cookie names or JWT lifetimes.", "Add `contracts/src/auth.ts` first, then the routes.", "skill auth-otp"],
   ["s", "F5", "The host queue response does not scale", "`HostEvent.queue` returns the whole queue. At 10K parties that is a large payload and a large ZRANGE on every action.", "Return the first N plus a count; page with the keyset cursor `seq`.", "contracts HostEvent · scale notes"],
-  ["d", "F7", "Discover and profile stats are undefined", "Nobody has defined what 'trending' or 'nearby' means, and nearby needs the visitor's location. F7's 'profile stats' has no route or shape.", "Define the rules, and add `lat`/`lng` to the discover query only if nearby stays.", "contracts Discover · web-ui-plan F7"],
   ["d", "Each slice", "New dependencies need your approval", "Likely needed: a JWT library and cookie parser (F1), a QR library (F2), and the SMS vendor SDK. apps/worker also lacks `@equeue/contracts` for job payloads.", "Approve them slice by slice, as each one comes up.", "CLAUDE.md rules · apps/*/package.json"],
   ["d", "—", "Open items from the README", "SMS provider, Redis hosting, notify channel beyond email (push or SMS), production regions, and whether the scheduler is EventBridge.", "These do not block F0–F2: dev uses a console SMS provider and Redis from docker.", "README Open items"],
 ];

@@ -44,3 +44,14 @@ export const JOIN_LIMITS = {
   /** A rush at the venue's entrance, everyone on the same network. */
   perIp: { max: 300, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitWindow>;
+
+/**
+ * Searching and suggestions (`GET /events?q=`, `GET /events/discover`), counted together. Keys `rl:search:user:{userId}`,
+ * `rl:search:ip:{ip}`. Search shows event codes, so it must not become a way to list every code quickly.
+ */
+export const SEARCH_LIMITS = {
+  /** Typing in the search box sends a request per pause: about one a second for a minute is plenty. */
+  perUser: { max: 60, windowSeconds: 60 },
+  /** Many people on one network. */
+  perIp: { max: 600, windowSeconds: 60 },
+} as const satisfies Record<string, RateLimitWindow>;

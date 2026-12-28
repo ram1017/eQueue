@@ -30,18 +30,41 @@ export type EventSummary = z.infer<typeof EventSummarySchema>;
 export const EventListSchema = z.array(EventSummarySchema);
 export type EventList = z.infer<typeof EventListSchema>;
 
-/** Why an event is suggested to someone who has not joined it. */
-export const DiscoverReasonSchema = z.enum(["trending", "nearby"]);
+/**
+ * Why an event is suggested to someone who has not joined it (rules: `discoverReason` in @equeue/domain): `nearby`
+ * (a pin within 10 km of the location sent), `trending` (a long joinable queue), `soon` (a saved event opening within
+ * 48 hours).
+ */
+export const DiscoverReasonSchema = z.enum(["trending", "nearby", "soon"]);
 export type DiscoverReason = z.infer<typeof DiscoverReasonSchema>;
 
 /** `GET /events/discover`: events worth joining, for the home screen's discovery section. */
-export const DiscoverEventSchema = EventSummarySchema.extend({ reason: DiscoverReasonSchema });
+export const DiscoverEventSchema = EventSummarySchema.extend({
+  reason: DiscoverReasonSchema,
+  /** Straight-line km from the location sent; only for `nearby`. */
+  distanceKm: z.number().nonnegative().optional(),
+});
 export type DiscoverEvent = z.infer<typeof DiscoverEventSchema>;
 
 export const DiscoverListSchema = z.array(DiscoverEventSchema);
 export type DiscoverList = z.infer<typeof DiscoverListSchema>;
 
-/** `GET /events?q=` finds events by name, venue or code. An empty query lists open events. */
+/**
+ * `GET /events/discover?lat=&lng=`. The location is optional (sent only after the person taps "near me", rounded to
+ * about 1 km by the web) and never stored; both or neither. Without it there are no `nearby` suggestions.
+ */
+export const DiscoverQuerySchema = z
+  .object({
+    lat: z.coerce.number().min(-90).max(90).optional(),
+    lng: z.coerce.number().min(-180).max(180).optional(),
+  })
+  .refine((query) => (query.lat === undefined) === (query.lng === undefined), { message: "Send lat and lng together" });
+export type DiscoverQuery = z.infer<typeof DiscoverQuerySchema>;
+
+/**
+ * `GET /events?q=` finds events by name or venue (contains, any case) or code (starts with). Only events people can
+ * see: saved, open, live or paused. An empty query lists the open ones, shortest wait first. At most 30.
+ */
 export const EventSearchQuerySchema = z.object({
   q: z.string().trim().max(60).optional(),
 });

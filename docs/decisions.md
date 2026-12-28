@@ -2,6 +2,10 @@
 
 | Decision | Why | Revisit when |
 |---|---|---|
+| Search: name/place contains (ILIKE) or code prefix, plus typo-tolerant `word_similarity` ≥ 0.55 from 3 characters, all on pg_trgm GIN indexes; exact code, then substring, then closeness; only saved/open/live/paused events; 30 results (2026-12-28) | Owner's choice; typos still find the event; 0.55 measured: typos 0.57-0.67, unrelated words ~0.5 | Ranking by relevance needed: Postgres full-text or a search service |
+| Discover: nearby (≤ 10 km, only after the person taps "near me"; location rounded to ~1 km, sent per request, never stored), trending (≥ 10 waiting), opening soon (≤ 48 h); rules in `@equeue/domain` (2026-12-28) | Owner's choice; useful without tracking anyone | Many events per city: rank in SQL with a geo index (PostGIS or a bounding box) |
+| Profile numbers from `GET /me/stats`, counted in Postgres (2026-12-28) | The lists cap past bookings at 50, so counting them went wrong | - |
+| API created with `forceCloseConnections` (2026-12-28) | An old process stayed alive after a restart while a response was still open, answering with old code | Deploys need to drain long requests: rely on the load balancer's deregistration delay |
 | "Queue is open" alerts by email (Resend): `users.notify_email`, asked for when a phone account taps Notify me, kept for later alerts; not verified with a code (2026-12-21) | Owner's choice; no push or SMS channel exists yet; it only ever receives "the queue you asked about is open" | Abuse (alerts to strangers' addresses): verify with a code; push or SMS arrives |
 | No automatic no-show (2026-12-21) | Only the host knows when someone did not come; a timer would end people who are walking up | Hosts forget to press No-show often |
 | Paused hides waits but keeps joins open; Next and No-show are refused while paused; Remove works while open, live or paused (2026-12-21) | A pause has no known length; the line can still grow; removing a wrong entry should not need a start | - |

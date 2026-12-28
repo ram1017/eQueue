@@ -3,12 +3,14 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { APP_OPTIONS } from './app-options.js';
 import { AppModule, ObserveInstrument } from './app.module.js';
 import type { Env } from './config/env.js';
 
 async function bootstrap() {
   const production = process.env.NODE_ENV === 'production';
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    ...APP_OPTIONS,
     instrument: ObserveInstrument,
     // JSON lines in production for the log collector; readable text locally.
     logger: new ConsoleLogger({ json: production, logLevels: production ? ['log', 'warn', 'error', 'fatal'] : undefined }),

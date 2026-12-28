@@ -6,8 +6,7 @@ import { SectionLabel } from "@/components/ui/section-label";
 import { LogoutButton } from "@/features/profile/logout-button";
 import { NameEditor } from "@/features/profile/name-editor";
 import { NotifyEmailEditor } from "@/features/profile/notify-email-editor";
-import { profileStats } from "@/features/profile/stats";
-import { getMe, getMyBookings, getMyEvents } from "@/lib/api";
+import { getMe, getMyBookings, getMyEvents, getMyStats } from "@/lib/api";
 import { displayName, getInitials } from "@/lib/format/person";
 import type { IconName } from "@/types";
 
@@ -15,13 +14,7 @@ export const metadata: Metadata = { title: "Profile" };
 
 /** Profile (design reference "Profile", `GET /me`): who you are, your numbers, your events, and Log out. */
 export default async function ProfilePage() {
-  const [me, upcoming, past, hosted] = await Promise.all([
-    getMe(),
-    getMyBookings("upcoming"),
-    getMyBookings("past"),
-    getMyEvents(),
-  ]);
-  const stats = profileStats([...upcoming, ...past]);
+  const [me, upcoming, hosted, stats] = await Promise.all([getMe(), getMyBookings("upcoming"), getMyEvents(), getMyStats()]);
   const links: { href: string; icon: IconName; label: string; detail: string }[] = [
     { href: "/activity", icon: "ticket", label: "Joined queues", detail: `${upcoming.length} coming up` },
     { href: "/activity?view=hosted", icon: "clock", label: "Your events", detail: `${hosted.length} hosted` },

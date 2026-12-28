@@ -1,12 +1,34 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Me } from '@equeue/contracts';
+import type { Me, MeStats } from '@equeue/contracts';
 import type { Contact } from '@equeue/domain';
-import { type DbHandle, eq, sql, type User, users } from '@equeue/db';
+import { and, bookings, type DbHandle, eq, events, ne, sql, type User, users } from '@equeue/db';
 import { DB_HANDLE } from '../database/database.module.js';
 
 @Injectable()
 export class UsersService {
   constructor(@Inject(DB_HANDLE) private readonly handle: DbHandle) {}
+
+  /**
+   * `GET /me/stats`, counted in Postgres. A booking made a moment ago counts once the worker has saved it (well under
+   * a second). Leaving yourself is not a no-show; drafts are not hosted events.
+   */
+  async stats(id: string): Promise<MeStats> {
+    const [[mine], [hosted]] = await Promise.all([
+      this.handle.db
+        .select({
+          bookings: sql<number>`count(*)::int`,
+          attended: sql<number>`count(*) filter (where ${bookings.status} = 'served')::int`,
+          noShows: sql<number>`count(*) filter (where ${bookings.status} = 'no_show')::int`,
+        })
+        .from(bookings)
+        .where(eq(bookings.userId, id)),
+      this.handle.db
+        .select({ hosted: sql<number>`count(*)::int` })
+        .from(events)
+        .where(and(eq(events.hostId, id), ne(events.status, 'draft'))),
+    ]);
+    return { bookings: mine?.bookings ?? 0, attended: mine?.attended ?? 0, noShows: mine?.noShows ?? 0, hosted: hosted?.hosted ?? 0 };
+  }
 
   async findById(id: string): Promise<User | null> {
     const [user] = await this.handle.db.select().from(users).where(eq(users.id, id)).limit(1);

@@ -1,5 +1,6 @@
 export * from "./booking-lifecycle.js";
 export * from "./contact.js";
+export * from "./discover.js";
 export * from "./eta.js";
 export * from "./event-code.js";
 export * from "./event-lifecycle.js";

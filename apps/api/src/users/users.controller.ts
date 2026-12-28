@@ -3,6 +3,7 @@ import { CurrentUser } from '@nestjs/authentication';
 import { ApiOkResponse, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import {
   type Me,
+  type MeStats,
   type UpdateMeRequest,
   UpdateMeRequestSchema,
   type UpdateNotifyEmailRequest,
@@ -22,6 +23,12 @@ export class UsersController {
   @ApiOkResponse({ description: 'Me { id, name (null until set), verified, notifyEmail }' })
   me(@CurrentUser() user: User): Me {
     return toMe(user);
+  }
+
+  @Get('stats')
+  @ApiOkResponse({ description: 'MeStats { bookings, attended, noShows, hosted }' })
+  stats(@CurrentUser() user: User): Promise<MeStats> {
+    return this.users.stats(user.id);
   }
 
   @Put()

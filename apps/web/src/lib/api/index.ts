@@ -9,6 +9,8 @@ import {
   UpdateEventRequestSchema,
   EventListSchema,
   MeSchema,
+  type MeStats,
+  MeStatsSchema,
   MyBookingsResponseSchema,
   NotifyResponseSchema,
   type BookingSummary,
@@ -29,9 +31,6 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
 import { ApiRequestError, JoinRefused } from "./errors";
-import { buildMockData } from "./mocks/data";
-import { selectDiscover, selectEvents } from "./mocks/queries";
-import { mockPublicEvents, visitorBookings } from "./mocks/visitor-store";
 import { serverGet, serverSend } from "./server";
 
 /**
@@ -67,11 +66,6 @@ export const getMe = cache(async (): Promise<Me> => {
     throw error;
   }
 });
-
-/** The fixtures with the visitor's live bookings and every public event (hosted ones included). */
-function visitorView(now: number) {
-  return { ...buildMockData(now), bookings: visitorBookings(now), events: mockPublicEvents(now) };
-}
 
 /** `GET /me/bookings?tab=`: upcoming (still in line) or past. A booking made a moment ago shows once it is saved. */
 export async function getMyBookings(tab: BookingTab): Promise<BookingSummary[]> {
@@ -157,10 +151,10 @@ export async function getNotifyEvents(): Promise<EventSummary[]> {
   return EventListSchema.parse(await serverGet("/me/notify"));
 }
 
-/** `GET /events?q=` */
+/** `GET /events?q=`: name or place contains it, or the code starts with it; open events when empty. */
 export async function searchEvents(query: EventSearchQuery = {}): Promise<EventSummary[]> {
-  const now = await getRequestTime();
-  return EventListSchema.parse(selectEvents(visitorView(now), query));
+  const q = query.q?.trim();
+  return EventListSchema.parse(await serverGet(q ? `/events?q=${encodeURIComponent(q)}` : "/events"));
 }
 
 /** `GET /me/events`: the events you host, drafts included, soonest first. */
@@ -168,10 +162,14 @@ export async function getMyEvents(): Promise<EventSummary[]> {
   return EventListSchema.parse(await serverGet("/me/events"));
 }
 
-/** `GET /events/discover`: trending and nearby events to suggest. TODO(F0): the real endpoint. */
+/** `GET /events/discover` without a location: trending and opening soon. Nearby comes from the browser (`discoverNear`). */
 export async function getDiscoverEvents(): Promise<DiscoverEvent[]> {
-  const now = await getRequestTime();
-  return DiscoverListSchema.parse(selectDiscover(visitorView(now)));
+  return DiscoverListSchema.parse(await serverGet("/events/discover"));
+}
+
+/** `GET /me/stats`: the profile's numbers, counted by the API. */
+export async function getMyStats(): Promise<MeStats> {
+  return MeStatsSchema.parse(await serverGet("/me/stats"));
 }
 
 /** `GET /me/events/:id`: one event you host, with its queue. `null` when it does not exist (or is not yours). */

@@ -6,6 +6,47 @@ Entry template: **Built** · **New ideas** · **Challenges and fixes** · **Deci
 
 ---
 
+## 2026-12-28 · F7: search, suggestions, profile numbers; old API process that never exited
+
+### Built
+- **Search (`GET /events?q=`)** is real.
+  - It finds events whose name or place contains what you typed, in any case, or whose code starts with it. An exact code comes first.
+  - It tolerates typos: from 3 characters, a word close enough also matches, so "cofee" finds "Coffee". This uses `word_similarity` from pg_trgm with a 0.55 cut-off, which I measured on real pairs. Exact text matches always rank above close ones.
+  - Drafts and finished events never show.
+  - An empty search lists open events, shortest wait first.
+- **Suggestions (`GET /events/discover`)** are real. The rules live in `packages/domain/src/discover.ts`:
+  - **Trending:** 10 or more people waiting.
+  - **Opening soon:** a saved event whose queue opens within 48 hours.
+  - **Nearby:** within 10 km. Only after you tap "Show events near me" on the home screen. The browser asks for your location then, rounds it to about 1 km, and sends it once. Nothing stores it.
+  - Never your own events, and never ones you're already in.
+- **Profile numbers** come from a new route, `GET /me/stats`, counted in Postgres. They used to be counted from the lists, which stop at 50 past bookings.
+- **One rate limit for search and suggestions together:** 60 a minute per person, 600 a minute per network.
+- **Migration `0005_events_search`:** turns on the `pg_trgm` extension and adds three indexes to `events`.
+- **Fixed:** an old API process that never exited (see below).
+
+### New ideas
+- **Trigram index:** Postgres splits text into 3-letter pieces ("caf", "afe"…) and indexes them. Then "contains `cafe`" can use the index instead of reading every row.
+- **Extension:** an optional feature that ships with Postgres and is switched on with `CREATE EXTENSION`. `pg_trgm` is one, and Neon supports it.
+- **Trigram similarity:** how many 3-letter pieces two texts share, from 0 to 1. `word_similarity` compares your query with the best-matching part of a longer name, which suits a search box.
+- **Haversine:** the formula for the straight-line distance between two map points on a sphere.
+
+### Challenges and fixes
+- **The live stream kept failing with "Connection is closed", and new routes answered 404.** When the API restarted after a code change, the old process ran its shutdown and closed its Redis live connection. It then waited for one HTTP connection that never finished: a live stream that failed during shutdown was never ended, and the web server's proxy held on to it. So the old process lived on for hours. The proxy's reused connection still reached it, so you got old code and a broken live connection.
+  - **Fix:** the API now closes all connections on shutdown (`forceCloseConnections`, in `apps/api/src/app-options.ts`).
+  - **Test:** a new e2e test holds a response open and checks that shutdown still finishes. It fails without the fix.
+- **An intermittent failure:** one full e2e run had a session-store test fail. It passed on its own and on two more full runs. F7 doesn't touch sessions. If it comes back, investigate it.
+
+### Decisions to review
+- Suggestions rank the 200 soonest events. That's fine for one city. Many cities would need a geo index.
+- Search returns the 30 best matches with no "more" button.
+
+### Your next steps
+1. Stop the old API process, which is still running from 09:41: `kill 15435`.
+2. Run `pnpm db:migrate` (migration `0005_events_search`).
+3. Restart `pnpm dev`.
+
+---
+
 ## 2026-12-28 · F6: leaving a queue
 
 ### Built

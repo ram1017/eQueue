@@ -430,6 +430,18 @@ export class QueueService {
     return this.redis.client.hget(queueKeys.userBooking(eventId), userId);
   }
 
+  /** The person's active booking in each event (null where none), in one round trip. */
+  async activeBookingIds(eventIds: string[], userId: string): Promise<(string | null)[]> {
+    if (!eventIds.length) return [];
+    const pipeline = this.redis.client.pipeline();
+    for (const id of eventIds) pipeline.hget(queueKeys.userBooking(id), userId);
+    const replies = (await pipeline.exec()) ?? [];
+    return replies.map(([error, value]) => {
+      if (error) throw error;
+      return typeof value === 'string' ? value : null;
+    });
+  }
+
   /** When each waiting booking joined (for the host's list), in one round trip. */
   async joinedAt(bookingIds: string[]): Promise<string[]> {
     if (!bookingIds.length) return [];

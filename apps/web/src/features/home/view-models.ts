@@ -151,7 +151,13 @@ export type DiscoverCard = {
 const DISCOVER_BADGE: Record<DiscoverEvent["reason"], TicketBadge> = {
   trending: { label: "Trending", tone: "ok" },
   nearby: { label: "Nearby", tone: "neutral" },
+  soon: { label: "Opening soon", tone: "neutral" },
 };
+
+/** "800 m away", "3.4 km away". */
+export function formatDistance(km: number): string {
+  return km < 1 ? `${Math.max(100, Math.round((km * 1000) / 100) * 100)} m away` : `${km.toFixed(1)} km away`;
+}
 
 /** A suggested event, as a card in "A queue you don't want to miss". */
 export function discoverToCard(event: DiscoverEvent, nowMs: number): DiscoverCard {
@@ -160,7 +166,10 @@ export function discoverToCard(event: DiscoverEvent, nowMs: number): DiscoverCar
     id: event.id,
     href: `/e/${event.code}`,
     title: event.name,
-    subtitle: `${event.venue} · ${formatDayLabel(event.startsAt, nowMs)}`,
+    subtitle:
+      event.distanceKm === undefined
+        ? `${event.venue} · ${formatDayLabel(event.startsAt, nowMs)}`
+        : `${event.venue} · ${formatDistance(event.distanceKm)}`,
     detail: live
       ? `${event.inQueue} in queue · ~${formatMinutes(event.estWaitMinutes)}`
       : `Queue not open yet · starts ${formatClock(event.startsAt)}`,

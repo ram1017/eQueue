@@ -1,4 +1,6 @@
 import {
+  type DiscoverEvent,
+  DiscoverListSchema,
   type Me,
   MeSchema,
   type SendOtpResponse,
@@ -24,6 +26,22 @@ async function send(method: "POST" | "PUT", path: string, body?: unknown): Promi
   }
   if (!response.ok) throw await toApiError(response);
   return response.status === 204 ? null : response.json();
+}
+
+/**
+ * `GET /events/discover?lat=&lng=`, after the person tapped "near me". The location is rounded to 2 decimals (about
+ * 1 km) before it leaves the browser, and the API never stores it.
+ */
+export async function discoverNear(lat: number, lng: number): Promise<DiscoverEvent[]> {
+  const round = (value: number) => Math.round(value * 100) / 100;
+  let response: Response;
+  try {
+    response = await fetch(`/api/events/discover?lat=${round(lat)}&lng=${round(lng)}`, { credentials: "same-origin" });
+  } catch {
+    throw networkError();
+  }
+  if (!response.ok) throw await toApiError(response);
+  return DiscoverListSchema.parse(await response.json());
 }
 
 /** `POST /auth/otp/send` with a phone (10 digits) or an email: the API texts or emails the code. */

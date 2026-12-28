@@ -34,3 +34,15 @@ export const UpdateNotifyEmailRequestSchema = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email("Enter a valid email address").max(254)),
 });
 export type UpdateNotifyEmailRequest = z.infer<typeof UpdateNotifyEmailRequestSchema>;
+
+/**
+ * `GET /me/stats`: the profile's numbers, counted in Postgres. `bookings` every booking you made, `attended` the ones
+ * served, `noShows` the ones the host marked absent (leaving yourself is not one), `hosted` your events, drafts excluded.
+ */
+export const MeStatsSchema = z.object({
+  bookings: z.number().int().nonnegative(),
+  attended: z.number().int().nonnegative(),
+  noShows: z.number().int().nonnegative(),
+  hosted: z.number().int().nonnegative(),
+});
+export type MeStats = z.infer<typeof MeStatsSchema>;
