@@ -2,8 +2,18 @@
 
 import { IdSchema } from "@equeue/contracts";
 import { revalidatePath } from "next/cache";
-import { HostActionError, openEventQueue, removeFromQueue, serveNext, startEvent } from "@/lib/api";
-import type { HostPrimaryAction } from "./view-model";
+import {
+  closeEvent,
+  HostActionError,
+  markNoShow,
+  openEventQueue,
+  pauseEvent,
+  removeFromQueue,
+  resumeEvent,
+  serveNext,
+  startEvent,
+} from "@/lib/api";
+import type { HostAction } from "./view-model";
 
 export type HostActionResult = { error: string | null };
 
@@ -26,15 +36,19 @@ async function run(eventId: string, step: () => Promise<unknown>): Promise<HostA
   return { error: null };
 }
 
-const STEP: Record<HostPrimaryAction, (eventId: string) => Promise<unknown>> = {
+const STEP: Record<HostAction, (eventId: string) => Promise<unknown>> = {
   openQueue: openEventQueue,
   start: startEvent,
   serveNext,
+  resume: resumeEvent,
+  noShow: markNoShow,
+  pause: pauseEvent,
+  close: closeEvent,
 };
 
-/** "Open queue", "Start event" or "Serve next". */
-export async function hostStepAction(eventId: string, kind: HostPrimaryAction): Promise<HostActionResult> {
-  if (!(kind in STEP)) throw new Error("Unknown action");
+/** One host step: Open queue, Start event, Next, Resume, No-show, Pause or Close event. */
+export async function hostStepAction(eventId: string, kind: HostAction): Promise<HostActionResult> {
+  if (!Object.hasOwn(STEP, kind)) throw new Error("Unknown action");
   return run(eventId, () => STEP[kind](eventId));
 }
 

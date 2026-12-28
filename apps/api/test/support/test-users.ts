@@ -13,12 +13,16 @@ export class TestUsers {
 
   constructor(private readonly app: INestApplication) {}
 
-  /** A new user and the `Cookie` header that signs them in. */
-  async signedIn(name = 'Test Host'): Promise<{ id: string; cookie: string }> {
+  /** A new user (an email account, or a phone account with `by: 'phone'`) and the `Cookie` header that signs them in. */
+  async signedIn(name = 'Test Host', by: 'email' | 'phone' = 'email'): Promise<{ id: string; cookie: string }> {
     const db = this.app.get<DbHandle>(DB_HANDLE).db;
+    const contact =
+      by === 'email'
+        ? { email: `e2e-${randomUUID()}@example.com` }
+        : { phone: `+91${String(6_000_000_000 + Math.floor(Math.random() * 3_999_999_999))}` };
     const [user] = await db
       .insert(users)
-      .values({ name, email: `e2e-${randomUUID()}@example.com`, verifiedAt: new Date() })
+      .values({ name, ...contact, verifiedAt: new Date() })
       .returning();
     if (!user) throw new Error('No user');
     this.ids.push(user.id);

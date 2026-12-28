@@ -125,9 +125,17 @@ export type HostServing = z.infer<typeof HostServingSchema>;
 
 /**
  * `GET /me/events/:id`: everything the host sees for one event: the form's details and, once the queue is open, the queue.
- * Host actions: `POST /events/:id/open-queue`, `POST /events/:id/start` (open → live), `POST /events/:id/next` (the
- * party being served is done, the first in line is called), `POST /events/:id/queue/:bookingId/remove`. Each answers
- * with this shape. Refused steps: 409 `INVALID_TRANSITION` (wrong status), 409 `QUEUE_EMPTY` (Next with nobody to serve).
+ * Host actions (rules in @equeue/domain `event-lifecycle.ts` and `booking-lifecycle.ts`), each answering with this shape:
+ * - `POST /events/:id/open-queue` (scheduled → open; emails everyone who tapped Notify me)
+ * - `POST /events/:id/start` (open → live), `POST /events/:id/pause` (live → paused), `POST /events/:id/resume`
+ *   (paused → live), `POST /events/:id/close` (any published status → closed; everyone still in line ends as `left`)
+ * - `POST /events/:id/next` (live only: the party being served is done, the first in line is called)
+ * - `POST /events/:id/no-show` (live only: the party called did not come)
+ * - `POST /events/:id/queue/:bookingId/remove` (open, live or paused: take a waiting party out, as a no-show)
+ * Refused: 409 `INVALID_TRANSITION` (wrong status), 409 `QUEUE_EMPTY` (Next with nobody to serve), 409 `NOBODY_CALLED`
+ * (No-show with nobody called), 404 `NOT_IN_QUEUE` (Remove for a party that is not waiting any more).
+ * `GET /me/events/:id/live`: Server-Sent Events, a `HOST_EVENT_LIVE` event (this shape) now and on every change; it
+ * ends once the event is closed.
  */
 export const HostEventSchema = EventSummarySchema.extend({
   lat: z.number().optional(),
@@ -136,10 +144,18 @@ export const HostEventSchema = EventSummarySchema.extend({
   minPerPerson: z.number().int().positive().optional(),
   /** The waiting line, next up first (the party being served is not in it). */
   queue: z.array(HostQueueEntrySchema),
-  /** While live: the party called by the last Next, or null. Absent before the event goes live. */
+  /** While live or paused: the party called by the last Next, or null. Absent before the event goes live. */
   nowServing: HostServingSchema.nullable().optional(),
+  /** Parties served and no-shows so far (Redis counters; 0 before the start). */
+  served: CountSchema,
+  noShows: CountSchema,
+  /** Minutes per person the waits use now: learned from serves, the host's figure until then. `null` when unknown. */
+  paceMinutes: z.number().nonnegative().nullable(),
 });
 export type HostEvent = z.infer<typeof HostEventSchema>;
+
+/** Name of the SSE event on `GET /me/events/:id/live`. */
+export const HOST_EVENT_LIVE = "event";
 
 /**
  * `GET /events/by-code/:code`: the public event page for the signed-in visitor. Drafts are never returned.
@@ -166,12 +182,17 @@ export const EventErrorCodeSchema = z.enum([
   "NOTIFY_NOT_ALLOWED",
   "INVALID_TRANSITION",
   "QUEUE_EMPTY",
+  "NOBODY_CALLED",
+  "NOT_IN_QUEUE",
+  "NOTIFY_EMAIL_REQUIRED",
 ]);
 export type EventErrorCode = z.infer<typeof EventErrorCodeSchema>;
 
 /**
  * `PUT` / `DELETE /events/:id/notify` answer with the visitor's setting after the change. Turning it on is allowed only
- * while the event is saved (`scheduled`): otherwise 409 `NOTIFY_NOT_ALLOWED`. Turning it off always works.
+ * while the event is saved (`scheduled`): otherwise 409 `NOTIFY_NOT_ALLOWED`; and only once the person has an email
+ * to be told at (`Me.notifyEmail`, set with `PUT /me/notify-email`): otherwise 409 `NOTIFY_EMAIL_REQUIRED`. Turning it
+ * off always works. When the host opens the queue, everyone who asked gets one email.
  */
 export const NotifyResponseSchema = z.object({ notify: z.boolean() });
 export type NotifyResponse = z.infer<typeof NotifyResponseSchema>;

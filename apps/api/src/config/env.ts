@@ -38,8 +38,10 @@ export const EnvSchema = z.object({
    * production the real SQS queue URL (credentials come from the server's AWS role, never from .env).
    */
   SQS_PERSIST_BOOKING_URL: z.url().default('http://localhost:9324/000000000000/persist-booking'),
-  /** SQS queue for `booking-status` jobs (called, served, …). Same rules as SQS_PERSIST_BOOKING_URL. */
+  /** SQS queues for the other jobs (contracts `jobs.ts`). Same rules as SQS_PERSIST_BOOKING_URL. */
   SQS_BOOKING_STATUS_URL: z.url().default('http://localhost:9324/000000000000/booking-status'),
+  SQS_EVENT_CLOSED_URL: z.url().default('http://localhost:9324/000000000000/event-closed'),
+  SQS_NOTIFY_QUEUE_OPEN_URL: z.url().default('http://localhost:9324/000000000000/notify-queue-open'),
   AWS_REGION: z.string().min(1).default('ap-south-1'),
 })
   .refine((env) => env.NODE_ENV !== 'production' || env.RESEND_API_KEY, {
@@ -50,15 +52,16 @@ export const EnvSchema = z.object({
     path: ['EMAIL_FROM'],
     message: "EMAIL_FROM must use your own verified domain in production (resend.dev only reaches your own inbox)",
   })
-  .refine((env) => env.NODE_ENV !== 'production' || !isLocalUrl(env.SQS_PERSIST_BOOKING_URL), {
-    path: ['SQS_PERSIST_BOOKING_URL'],
-    message: 'SQS_PERSIST_BOOKING_URL must be the real SQS queue URL in production',
-  })
-  .refine((env) => env.NODE_ENV !== 'production' || !isLocalUrl(env.SQS_BOOKING_STATUS_URL), {
-    path: ['SQS_BOOKING_STATUS_URL'],
-    message: 'SQS_BOOKING_STATUS_URL must be the real SQS queue URL in production',
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV !== 'production') return;
+    for (const key of SQS_URL_KEYS) {
+      if (isLocalUrl(env[key])) ctx.addIssue({ code: 'custom', path: [key], message: `${key} must be the real SQS queue URL in production` });
+    }
   });
 export type Env = z.infer<typeof EnvSchema>;
+
+/** Every SQS queue the API sends to. */
+const SQS_URL_KEYS = ['SQS_PERSIST_BOOKING_URL', 'SQS_BOOKING_STATUS_URL', 'SQS_EVENT_CLOSED_URL', 'SQS_NOTIFY_QUEUE_OPEN_URL'] as const;
 
 /** A queue on this machine (ElasticMQ in docker), which takes any credentials. */
 export function isLocalUrl(url: string): boolean {

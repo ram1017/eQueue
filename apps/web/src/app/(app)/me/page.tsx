@@ -5,6 +5,7 @@ import { Icon } from "@/components/ui/icons";
 import { SectionLabel } from "@/components/ui/section-label";
 import { LogoutButton } from "@/features/profile/logout-button";
 import { NameEditor } from "@/features/profile/name-editor";
+import { NotifyEmailEditor } from "@/features/profile/notify-email-editor";
 import { profileStats } from "@/features/profile/stats";
 import { getMe, getMyBookings, getMyEvents } from "@/lib/api";
 import { displayName, getInitials } from "@/lib/format/person";
@@ -43,6 +44,8 @@ export default async function ProfilePage() {
           </Chip>
         )}
       </header>
+
+      <NotifyEmailEditor email={me.notifyEmail} />
 
       <section aria-labelledby="stats-title">
         <SectionLabel>

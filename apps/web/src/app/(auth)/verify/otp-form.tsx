@@ -2,7 +2,6 @@
 
 import { type ContactChannel, OTP_LENGTH, OTP_RESEND_SECONDS } from "@equeue/domain";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { OtpInput } from "@/components/ui/otp-input";
@@ -13,7 +12,6 @@ import { useCountdown } from "@/lib/hooks/use-countdown";
 
 /** `contact` is what `/verify?contact=` carried: the 10 digits or the email, sent back to the API as is. */
 export function OtpForm({ contact, channel, next }: { contact: string; channel: ContactChannel; next: string }) {
-  const router = useRouter();
   const [code, setCode] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [resending, setResending] = useState(false);
@@ -28,9 +26,10 @@ export function OtpForm({ contact, channel, next }: { contact: string; channel: 
     setFailure(null);
     try {
       const me = await verifyOtp(contact, code);
-      // First sign-in: ask for a name before anything else. `replace`, so Back does not return to the code screen.
-      router.replace(me.name ? next : withNext("/welcome", next));
-      router.refresh();
+      // First sign-in: ask for a name before anything else. A full page load (not router.replace): the new session
+      // cookie then applies to every screen, and no screen kept alive from before sign-in survives. A client
+      // navigation here could hang on phones and leave the spinner running. `replace`: Back skips the code screen.
+      window.location.replace(me.name ? next : withNext("/welcome", next));
     } catch (error) {
       setFailure(authErrorMessage(error));
       setCode("");

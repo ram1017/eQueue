@@ -3,6 +3,8 @@ import { NestFactory } from '@nestjs/core';
 import type { INestApplicationContext } from '@nestjs/common';
 import { AppModule } from './app.module.js';
 import { BookingStatusHandler } from './handlers/booking-status.js';
+import { EventClosedHandler } from './handlers/event-closed.js';
+import { NotifyQueueOpenHandler } from './handlers/notify-queue-open.js';
 import { PersistBookingHandler } from './handlers/persist-booking.js';
 
 /** The part of Lambda's SQS event the worker reads (written out here instead of adding @types/aws-lambda). */
@@ -33,6 +35,16 @@ export async function handler(event: SqsEvent): Promise<SqsBatchResponse> {
 /** Lambda entry for the `booking-status` queue (handler `lambda.bookingStatusHandler`). */
 export async function bookingStatusHandler(event: SqsEvent): Promise<SqsBatchResponse> {
   return toBatchResponse(await (await app()).get(BookingStatusHandler).handle(recordsOf(event)));
+}
+
+/** Lambda entry for the `event-closed` queue (handler `lambda.eventClosedHandler`). */
+export async function eventClosedHandler(event: SqsEvent): Promise<SqsBatchResponse> {
+  return toBatchResponse(await (await app()).get(EventClosedHandler).handle(recordsOf(event)));
+}
+
+/** Lambda entry for the `notify-queue-open` queue (handler `lambda.notifyQueueOpenHandler`; allow a long timeout). */
+export async function notifyQueueOpenHandler(event: SqsEvent): Promise<SqsBatchResponse> {
+  return toBatchResponse(await (await app()).get(NotifyQueueOpenHandler).handle(recordsOf(event)));
 }
 
 export function toBatchResponse(result: { failedIds: string[] }): SqsBatchResponse {

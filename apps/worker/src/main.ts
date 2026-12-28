@@ -6,6 +6,8 @@ import { AppModule } from './app.module.js';
 import { isLocalUrl, loadWorkerEnv } from './config.js';
 import type { BatchResult, QueueRecord } from './handlers/batch.js';
 import { BookingStatusHandler } from './handlers/booking-status.js';
+import { EventClosedHandler } from './handlers/event-closed.js';
+import { NotifyQueueOpenHandler } from './handlers/notify-queue-open.js';
 import { PersistBookingHandler } from './handlers/persist-booking.js';
 import { pollOnce } from './sqs/poller.js';
 
@@ -19,11 +21,11 @@ async function bootstrap() {
     region: env.AWS_REGION,
     ...(local && { endpoint: new URL(env.SQS_PERSIST_BOOKING_URL).origin, credentials: { accessKeyId: 'local', secretAccessKey: 'local' } }),
   });
-  const persist = app.get(PersistBookingHandler);
-  const status = app.get(BookingStatusHandler);
-  const queues: { url: string; handle: (records: QueueRecord[]) => Promise<BatchResult> }[] = [
-    { url: env.SQS_PERSIST_BOOKING_URL, handle: (records) => persist.handle(records) },
-    { url: env.SQS_BOOKING_STATUS_URL, handle: (records) => status.handle(records) },
+  const queues: { url: string; handler: { handle(records: QueueRecord[]): Promise<BatchResult> } }[] = [
+    { url: env.SQS_PERSIST_BOOKING_URL, handler: app.get(PersistBookingHandler) },
+    { url: env.SQS_BOOKING_STATUS_URL, handler: app.get(BookingStatusHandler) },
+    { url: env.SQS_EVENT_CLOSED_URL, handler: app.get(EventClosedHandler) },
+    { url: env.SQS_NOTIFY_QUEUE_OPEN_URL, handler: app.get(NotifyQueueOpenHandler) },
   ];
   const logger = new Logger('Worker');
   let running = true;
@@ -34,7 +36,8 @@ async function bootstrap() {
   process.once('SIGTERM', stop);
 
   await Promise.all(
-    queues.map(async ({ url, handle }) => {
+    queues.map(async ({ url, handler }) => {
+      const handle = (records: QueueRecord[]) => handler.handle(records);
       logger.log(`Reading ${url}`);
       while (running) {
         try {

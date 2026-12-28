@@ -2,12 +2,13 @@
 
 import { EVENT_LIMITS } from "@equeue/contracts";
 import type { LatLngTuple } from "leaflet";
-import { useActionState, useState } from "react";
+import { type FormEvent, useActionState, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Stepper } from "@/components/ui/stepper";
 import { Switch } from "@/components/ui/switch";
 import { createEventAction } from "./actions";
-import { NEW_EVENT_VALUES, type CreateEventValues } from "./create-event-form";
+import { useRevealFirstError } from "@/lib/hooks/use-reveal-first-error";
+import { NEW_EVENT_VALUES, parseCreateEventForm, readCreateEventValues, type CreateEventFormState, type CreateEventValues } from "./create-event-form";
 import { PlacePicker } from "./place-picker";
 
 const field =
@@ -43,16 +44,33 @@ export function CreateEventForm({ today, draft }: CreateEventFormProps) {
     values: draft?.values ?? NEW_EVENT_VALUES,
     errors: {},
   });
-  const { values, errors } = state;
+  const { values } = state;
+  // Problems found in the browser before sending: the form is not sent, so no spinner promises a save.
+  const [localErrors, setLocalErrors] = useState<CreateEventFormState["errors"] | null>(null);
+  const errors = localErrors ?? state.errors;
   const [intent, setIntent] = useState<"publish" | "draft">("publish");
   const [estimateWait, setEstimateWait] = useState(values.estimateWait === "on");
   const [queueNow, setQueueNow] = useState(values.queueNow === "on");
   const [minPerPerson, setMinPerPerson] = useState(Number(values.minPerPerson));
   const [maxPartySize, setMaxPartySize] = useState(Number(values.maxPartySize));
   const [description, setDescription] = useState(values.description);
+  const formRef = useRef<HTMLFormElement>(null);
+  useRevealFirstError(formRef, localErrors ?? state);
+
+  /** Runs the same checks as the server action first; only a form that passes is sent. */
+  function checkBeforeSending(e: FormEvent<HTMLFormElement>) {
+    const submitter = (e.nativeEvent as SubmitEvent).submitter;
+    const result = parseCreateEventForm(readCreateEventValues(new FormData(e.currentTarget, submitter)), Date.now());
+    if (result.ok) {
+      setLocalErrors(null);
+      return;
+    }
+    e.preventDefault();
+    setLocalErrors(result.errors);
+  }
 
   return (
-    <form action={action} noValidate className="space-y-6">
+    <form ref={formRef} action={action} onSubmit={checkBeforeSending} noValidate className="space-y-6">
       {draft && <input type="hidden" name="eventId" value={draft.id} />}
       <div>
         <label htmlFor="name" className={label}>

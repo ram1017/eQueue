@@ -16,6 +16,11 @@ export const users = pgTable(
     phone: text("phone").unique(),
     /** Lower-cased by the API (`parseContact`). Null for a phone account. */
     email: text("email").unique(),
+    /**
+     * Where alerts are emailed, given by the person (`PUT /me/notify-email`); lower case. Null: alerts go to `email`,
+     * or nowhere for a phone account. Not a sign-in contact, so not unique.
+     */
+    notifyEmail: text("notify_email"),
     verifiedAt: timestamp("verified_at", { withTimezone: true }),
     role: userRole("role").notNull().default("customer"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -24,6 +29,7 @@ export const users = pgTable(
     check("users_contact_present", sql`${table.phone} IS NOT NULL OR ${table.email} IS NOT NULL`),
     // Lower case only, so "Asha@x.com" and "asha@x.com" can never be two accounts.
     check("users_email_lower", sql`${table.email} = lower(${table.email})`),
+    check("users_notify_email_lower", sql`${table.notifyEmail} = lower(${table.notifyEmail})`),
   ],
 );
 

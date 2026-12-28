@@ -13,6 +13,7 @@ const DONE: Record<HostPrimaryAction, string> = {
   openQueue: "Queue opened",
   start: "Event started",
   serveNext: "Next called",
+  resume: "Resumed",
 };
 
 /**

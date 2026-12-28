@@ -11,6 +11,8 @@ export function bookingToTracker(booking: BookingSummary, nowMs: number): Tracke
   const { event } = booking;
 
   if (booking.status !== "waiting" && booking.status !== "called") {
+    // Everyone in line when the host closes ends as "left": say what happened.
+    if (booking.status === "left" && event.status === "closed") return { phase: "finished", label: "Event closed", tone: "neutral" };
     const { label, tone } = BOOKING_OUTCOME[booking.status];
     return { phase: "finished", label, tone };
   }
@@ -18,6 +20,8 @@ export function bookingToTracker(booking: BookingSummary, nowMs: number): Tracke
   if (booking.status === "called") return { phase: "called" };
 
   const ahead = booking.ahead ?? 0;
+
+  if (event.status === "paused") return { phase: "paused", position: ahead + 1 };
 
   // In the queue, but the host has not started the event: a place, and when it starts. No countdown yet.
   if (event.status !== "live") {
@@ -42,14 +46,14 @@ export function bookingToTracker(booking: BookingSummary, nowMs: number): Tracke
 
 /** Leaving only makes sense while there is a place to give up. */
 export function canLeaveQueue(state: TrackerState): boolean {
-  return state.phase === "live" || state.phase === "queued";
+  return state.phase === "live" || state.phase === "queued" || state.phase === "paused";
 }
 
 export type LeaveCopy = { title: string; body: string; confirm: string };
 
 /** Wording of the "Leave queue?" confirmation. Says what is lost, and what the person can do next. */
 export function leaveCopy(state: TrackerState): LeaveCopy {
-  if (state.phase === "queued") {
+  if (state.phase === "queued" || state.phase === "paused") {
     return {
       title: "Leave the queue?",
       body: `You will lose your place (#${state.position} in line). You can rejoin while the queue is open, but at the back.`,
@@ -72,6 +76,8 @@ export function trackerBadge(state: TrackerState): TicketBadge {
       return { label: "Your turn", tone: "lime", pulse: true };
     case "queued":
       return { label: "Queued", tone: "ok" };
+    case "paused":
+      return { label: "Paused", tone: "neutral" };
     case "finished":
       return { label: state.label, tone: state.tone };
   }

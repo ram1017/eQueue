@@ -9,12 +9,22 @@ import { TicketListSkeleton } from "@/features/home/ticket-list-skeleton";
 export const metadata: Metadata = { title: "Activity" };
 
 /**
- * Activity: what you have joined and what you host, behind a Joined / Hosted switch. The list loads in its own
- * Suspense boundary: on a client navigation (from Upcoming, or Joined ↔ Hosted) the home layout's boundary is already
- * showing, so only one in this page lets the switch appear at once with a skeleton below it. Keyed by view, so
- * switching shows the skeleton instead of the other list.
+ * Activity: what you have joined and what you host, behind a Joined / Hosted switch.
+ *
+ * Nothing here waits before the first boundary: on a tab switch the home layout's boundary is already showing, so a
+ * page that awaited `searchParams` or data at the top would keep the previous tab's content on screen until it was
+ * done. Instead the page shows a skeleton at once, then reads `?view=`, then the list loads in its own boundary,
+ * keyed by view so Joined ↔ Hosted shows the skeleton instead of the other list.
  */
-export default async function ActivityPage({ searchParams }: PageProps<"/activity">) {
+export default function ActivityPage({ searchParams }: PageProps<"/activity">) {
+  return (
+    <Suspense fallback={<TicketListSkeleton />}>
+      <ActivityContent searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function ActivityContent({ searchParams }: Pick<PageProps<"/activity">, "searchParams">) {
   const view = parseActivityView((await searchParams).view);
 
   return (

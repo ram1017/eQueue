@@ -41,6 +41,11 @@ export async function updateMyName(name: string): Promise<Me> {
   return MeSchema.parse(await send("PUT", "/me", { name }));
 }
 
+/** `PUT /me/notify-email`: where alerts ("the queue is open") are emailed. */
+export async function updateNotifyEmail(email: string): Promise<Me> {
+  return MeSchema.parse(await send("PUT", "/me/notify-email", { email }));
+}
+
 /** `POST /auth/logout`: ends the session and clears the cookie. */
 export async function logout(): Promise<void> {
   await send("POST", "/auth/logout");

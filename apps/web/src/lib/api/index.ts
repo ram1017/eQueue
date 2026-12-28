@@ -22,13 +22,14 @@ import {
   type EventSearchQuery,
   type EventSummary,
   type Me,
+  type UpdateNotifyEmailRequest,
+  UpdateNotifyEmailRequestSchema,
 } from "@equeue/contracts";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
 import { ApiRequestError, JoinRefused } from "./errors";
 import { buildMockData } from "./mocks/data";
-import { advanceMockEvent, removeFromMockQueue } from "./mocks/store";
 import { selectDiscover, selectEvents } from "./mocks/queries";
 import { leaveMockQueue, mockPublicEvents, visitorBookings } from "./mocks/visitor-store";
 import { serverGet, serverSend } from "./server";
@@ -39,7 +40,8 @@ import { serverGet, serverSend } from "./server";
  * Mock data until each slice's endpoint lands: each function then `fetch`es the real endpoint and parses the response
  * with the same schema, so no screen changes. Real so far: `getMe` (F1); `getMyEvents`, `getHostedEvent`, `createEvent`,
  * `updateDraft` (F2); `getEventPage`, `joinQueue`, `getBooking`, `getMyBookings`, `setEventNotify`, `getNotifyEvents`
- * (F3); `startEvent`, `serveNext` and the live tracker stream (F4). Client components use `./browser`.
+ * (F3); `startEvent`, `serveNext` and the live tracker stream (F4); the rest of the host console, its live feed and
+ * `setNotifyEmail` (F5). Client components use `./browser`.
  */
 
 /**
@@ -133,8 +135,21 @@ export async function joinQueue(code: string, request: JoinQueueRequest): Promis
 
 /** `PUT` / `DELETE /events/:id/notify`: tell me when this queue opens. Returns the new setting. */
 export async function setEventNotify(eventId: string, on: boolean): Promise<boolean> {
-  const res = await serverSend(on ? "PUT" : "DELETE", `/events/${eventId}/notify`);
-  return NotifyResponseSchema.parse(res).notify;
+  try {
+    const res = await serverSend(on ? "PUT" : "DELETE", `/events/${eventId}/notify`);
+    return NotifyResponseSchema.parse(res).notify;
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.code === "NOTIFY_EMAIL_REQUIRED") throw new NotifyEmailRequired();
+    throw error;
+  }
+}
+
+/** Notify me needs an email to send the alert to: the visitor has none yet (a phone account). Ask for one. */
+export class NotifyEmailRequired extends Error {}
+
+/** `PUT /me/notify-email`: where alerts are emailed, kept for later ones. */
+export async function setNotifyEmail(request: UpdateNotifyEmailRequest): Promise<Me> {
+  return MeSchema.parse(await serverSend("PUT", "/me/notify-email", UpdateNotifyEmailRequestSchema.parse(request)));
 }
 
 /** `GET /me/notify`: events the visitor is waiting to open. */
@@ -177,37 +192,34 @@ export async function createEvent(request: CreateEventRequest): Promise<EventSum
 /** A host action the event's state does not allow (e.g. starting before the queue is open). The API answers 409. */
 export class HostActionError extends Error {}
 
-function hostResult(event: HostEvent | null, message: string): HostEvent {
-  if (!event) throw new HostActionError(message);
-  return HostEventSchema.parse(event);
-}
-
 /** `PUT /events/:id`: finish or change a draft. The API answers 409 `NOT_A_DRAFT` for anything else. */
 export async function updateDraft(eventId: string, request: UpdateEventRequest): Promise<HostEvent> {
   return HostEventSchema.parse(await serverSend("PUT", `/events/${eventId}`, UpdateEventRequestSchema.parse(request)));
 }
 
-/** `POST /events/:id/open-queue`: a saved event starts taking people. TODO(F5). */
-export async function openEventQueue(eventId: string): Promise<HostEvent> {
-  return hostResult(advanceMockEvent(await getRequestTime(), eventId, "openQueue"), "This queue cannot be opened now");
-}
-
-/** What the host sees when the API refuses a step (409). */
+/** What the host sees when the API refuses a step (409, or 404 for a party that is gone). */
 const HOST_REFUSALS: Record<string, string> = {
   INVALID_TRANSITION: "That step does not fit the event's status now",
   QUEUE_EMPTY: "Nobody is waiting",
+  NOBODY_CALLED: "Nobody has been called",
+  NOT_IN_QUEUE: "That party is no longer in the queue",
 };
 
-/** A host step on the API: a 409 becomes a `HostActionError` with a message for the host. */
+/** A host step on the API: a refusal becomes a `HostActionError` with a message for the host. */
 async function hostStep(path: string): Promise<HostEvent> {
   try {
     return HostEventSchema.parse(await serverSend("POST", path));
   } catch (error) {
-    if (error instanceof ApiRequestError && error.status === 409) {
+    if (error instanceof ApiRequestError && (error.status === 409 || error.code === "NOT_IN_QUEUE")) {
       throw new HostActionError(HOST_REFUSALS[error.code] ?? error.message);
     }
     throw error;
   }
+}
+
+/** `POST /events/:id/open-queue`: a saved event starts taking people (and emails those who asked). */
+export async function openEventQueue(eventId: string): Promise<HostEvent> {
+  return hostStep(`/events/${eventId}/open-queue`);
 }
 
 /** `POST /events/:id/start`: a queued event starts serving. */
@@ -220,7 +232,27 @@ export async function serveNext(eventId: string): Promise<HostEvent> {
   return hostStep(`/events/${eventId}/next`);
 }
 
-/** `POST /events/:id/queue/:bookingId/remove`: take one party out of the line. TODO(F5). */
+/** `POST /events/:id/queue/:bookingId/remove`: take one waiting party out of the line (a no-show). */
 export async function removeFromQueue(eventId: string, bookingId: string): Promise<HostEvent> {
-  return hostResult(removeFromMockQueue(await getRequestTime(), eventId, bookingId), "That party is no longer in the queue");
+  return hostStep(`/events/${eventId}/queue/${bookingId}/remove`);
+}
+
+/** `POST /events/:id/no-show`: the party called did not come. */
+export async function markNoShow(eventId: string): Promise<HostEvent> {
+  return hostStep(`/events/${eventId}/no-show`);
+}
+
+/** `POST /events/:id/pause`: stop serving for a while; people can still join. */
+export async function pauseEvent(eventId: string): Promise<HostEvent> {
+  return hostStep(`/events/${eventId}/pause`);
+}
+
+/** `POST /events/:id/resume`: serve again after a pause. */
+export async function resumeEvent(eventId: string): Promise<HostEvent> {
+  return hostStep(`/events/${eventId}/resume`);
+}
+
+/** `POST /events/:id/close`: end the event; everyone still in line ends as left. */
+export async function closeEvent(eventId: string): Promise<HostEvent> {
+  return hostStep(`/events/${eventId}/close`);
 }

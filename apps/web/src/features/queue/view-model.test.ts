@@ -27,6 +27,23 @@ describe("bookingToTracker", () => {
     });
   });
 
+  it("paused: the place in line, no wait, and the visitor can still leave", () => {
+    const aarti = byName("Evening Aarti");
+    const paused = { ...aarti, event: { ...aarti.event, status: "paused" as const }, etaMinutes: null, arriveBy: null };
+    const state = bookingToTracker(paused, NOW);
+    expect(state).toEqual({ phase: "paused", position: 38 });
+    expect(trackerBadge(state)).toEqual({ label: "Paused", tone: "neutral" });
+    expect(canLeaveQueue(state)).toBe(true);
+    expect(leaveCopy(state).body).toContain("#38 in line");
+  });
+
+  it("closed by the host: says the event closed, not that the visitor left", () => {
+    const aarti = byName("Evening Aarti");
+    const ended = { ...aarti, status: "left" as const, ahead: null, event: { ...aarti.event, status: "closed" as const } };
+    expect(bookingToTracker(ended, NOW)).toEqual({ phase: "finished", label: "Event closed", tone: "neutral" });
+    expect(bookingToTracker({ ...ended, event: aarti.event }, NOW)).toMatchObject({ label: "Left" });
+  });
+
   it("called: the viewer's turn, whatever the numbers say", () => {
     const called = { ...byName("Evening Aarti"), status: "called" as const, ahead: 0 };
     expect(bookingToTracker(called, NOW)).toEqual({ phase: "called" });

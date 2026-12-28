@@ -31,6 +31,9 @@ function seed(nowMs: number): HostEvent[] {
     minPerPerson: event.estWaitMinutes > 0 && event.inQueue > 0 ? Math.max(1, Math.round(event.estWaitMinutes / event.inQueue)) : undefined,
     description: event.status === "draft" ? undefined : "Please arrive 10 minutes before your turn.",
     queue: event.status === "open" || event.status === "live" ? fakeQueue(event.id, event.inQueue, nowMs) : [],
+    served: 0,
+    noShows: 0,
+    paceMinutes: null,
   }));
 }
 

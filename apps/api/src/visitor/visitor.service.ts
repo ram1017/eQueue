@@ -1,6 +1,6 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { EventPage, EventSummary } from '@equeue/contracts';
-import { and, asc, type DbHandle, eq, eventNotify, events, inArray } from '@equeue/db';
+import { and, asc, type DbHandle, eq, eventNotify, events, inArray, type User } from '@equeue/db';
 import {
   acceptsJoins,
   acceptsNotify,
@@ -15,6 +15,7 @@ import { EventCacheService, type PublicEvent } from '../events/event-cache.servi
 import { estWaitMinutes, toSummary } from '../events/events.service.js';
 import { type QueueSize, QueueService } from '../queue/queue.service.js';
 import { RateLimitService } from '../redis/rate-limit.service.js';
+import { alertEmailOf } from '../users/users.service.js';
 
 /** Statuses in which "Notify me" still means something: waiting to open, or open and joinable now. */
 const NOTIFY_LIST_STATUSES = EVENT_STATUSES.filter((status) => acceptsNotify(status) || acceptsJoins(status));
@@ -63,14 +64,20 @@ export class VisitorService {
     };
   }
 
-  /** `PUT /events/:id/notify`: only while the event is saved and its queue not open yet. Repeating it is harmless. */
-  async notifyOn(userId: string, eventId: string): Promise<boolean> {
+  /**
+   * `PUT /events/:id/notify`: only while the event is saved and its queue not open yet, and only with an email to send
+   * the alert to (the web asks for one first). Repeating it is harmless.
+   */
+  async notifyOn(user: User, eventId: string): Promise<boolean> {
     const [event] = await this.handle.db.select({ status: events.status }).from(events).where(eq(events.id, eventId)).limit(1);
     if (!event || event.status === 'draft') throw apiError(HttpStatus.NOT_FOUND, 'EVENT_NOT_FOUND', 'No such event.');
     if (!acceptsNotify(event.status)) {
       throw apiError(HttpStatus.CONFLICT, 'NOTIFY_NOT_ALLOWED', 'You can ask to be notified only before the queue opens.');
     }
-    await this.handle.db.insert(eventNotify).values({ userId, eventId }).onConflictDoNothing();
+    if (!alertEmailOf(user)) {
+      throw apiError(HttpStatus.CONFLICT, 'NOTIFY_EMAIL_REQUIRED', 'Add an email to be told when the queue opens.');
+    }
+    await this.handle.db.insert(eventNotify).values({ userId: user.id, eventId }).onConflictDoNothing();
     return true;
   }
 

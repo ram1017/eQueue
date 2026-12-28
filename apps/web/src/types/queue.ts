@@ -27,5 +27,10 @@ export type TrackerState =
       /** "in 15h 20m" */
       startsIn: string;
     }
+  | {
+      /** The host paused serving: the place is kept, no wait is shown. */
+      phase: "paused";
+      position: number;
+    }
   | { phase: "called" }
   | { phase: "finished"; label: string; tone: Tone };

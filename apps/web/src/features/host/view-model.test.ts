@@ -16,6 +16,9 @@ const event = (over: Partial<HostEvent>): HostEvent => ({
   estWaitMinutes: 0,
   maxGroupSize: 5,
   queue: [],
+  served: 0,
+  noShows: 0,
+  paceMinutes: null,
   ...over,
 });
 
@@ -28,29 +31,37 @@ describe("hostPageView", () => {
     expect(view.details.find((d) => d.label === "Queue opens")?.value).toBe("Today, 4:00 pm (you open it)");
   });
 
-  it("queued: offers Start event, shows the queue read-only and refreshes", () => {
+  it("queued: offers Start event and Close, shows the queue (removable) and stays live", () => {
     const queue = fakeQueue(ID, 3, NOW);
-    const view = hostPageView(event({ status: "open", queue, minPerPerson: 4, estWaitMinutes: 12 }), NOW);
+    const people = queue.reduce((n, e) => n + e.partySize, 0);
+    const view = hostPageView(event({ status: "open", queue, minPerPerson: 4, paceMinutes: 4 }), NOW);
     expect(view.action?.kind).toBe("start");
-    expect(view).toMatchObject({ showQueue: true, canRemove: false, live: true, nowServing: null });
+    expect(view.secondary.map((a) => a.kind)).toEqual(["close"]);
+    expect(view.secondary[0]?.confirm?.body).toMatch(/loses their place/);
+    expect(view).toMatchObject({ showQueue: true, canRemove: true, live: true, nowServing: null });
     expect(view.stats).toEqual([
-      { label: "Waiting", value: "3 groups" },
-      { label: "People", value: String(queue.reduce((n, e) => n + e.partySize, 0)) },
-      { label: "Est. wait", value: "~12 min" },
-      { label: "Code", value: "XD3T2J" },
+      { label: "Waiting", value: `3 groups · ${people}` },
+      { label: "Served", value: "0" },
+      { label: "Avg / person", value: "4m" },
+      { label: "No-shows", value: "0" },
     ]);
   });
 
-  it("live: shows the party being served and offers Next", () => {
+  it("live: shows the party being served, offers Next, No-show, Pause and Close", () => {
     const queue = fakeQueue(ID, 2, NOW);
     const nowServing = { bookingId: ID, name: "Asha", partySize: 2, joinedAt: queue[0]!.joinedAt, calledAt: "2026-12-14T09:30:00.000Z" };
-    const view = hostPageView(event({ status: "live", queue, nowServing, estWaitMinutes: 9 }), NOW);
+    const view = hostPageView(event({ status: "live", queue, nowServing, served: 7, noShows: 1, paceMinutes: 2.437 }), NOW);
     expect(view.action).toEqual({ kind: "serveNext", label: "Next" });
+    expect(view.secondary.map((a) => a.kind)).toEqual(["noShow", "pause", "close"]);
     expect(view.headline).toBe("Now serving");
     expect(view.nowServing).toEqual(nowServing);
     expect(view.body).toBe("2 groups waiting. Press Next when they are done.");
     expect(view.canRemove).toBe(true);
-    expect(view.stats.find((s) => s.label === "Est. wait")?.value).toBe("~9 min");
+    expect(view.stats.slice(1)).toEqual([
+      { label: "Served", value: "7" },
+      { label: "Avg / person", value: "2.4m" },
+      { label: "No-shows", value: "1" },
+    ]);
   });
 
   it("live before the first Next: offers to call the first in line", () => {
@@ -70,9 +81,18 @@ describe("hostPageView", () => {
     expect(view).toMatchObject({ headline: "Nobody waiting", action: null, nowServing: null });
   });
 
-  it("paused: shows who is being served but offers no Next", () => {
+  it("paused: shows who is being served, offers Resume and Close, no Next or No-show", () => {
     const nowServing = { bookingId: ID, name: "Asha", partySize: 1, joinedAt: "2026-12-14T09:00:00.000Z", calledAt: "2026-12-14T09:30:00.000Z" };
     const view = hostPageView(event({ status: "paused", queue: fakeQueue(ID, 1, NOW), nowServing }), NOW);
-    expect(view).toMatchObject({ action: null, nowServing });
+    expect(view).toMatchObject({ headline: "Paused", action: { kind: "resume", label: "Resume" }, nowServing });
+    expect(view.secondary.map((a) => a.kind)).toEqual(["close"]);
+  });
+
+  it("saved: Close cancels the event; closed: read only with the final counts", () => {
+    const saved = hostPageView(event({ status: "scheduled" }), NOW);
+    expect(saved.secondary).toMatchObject([{ kind: "close", confirm: { body: expect.stringMatching(/cancelled/) } }]);
+    const closed = hostPageView(event({ status: "closed", served: 12, noShows: 2 }), NOW);
+    expect(closed).toMatchObject({ action: null, secondary: [], live: false, showQueue: false });
+    expect(closed.stats.map((s) => s.label)).toEqual(["Served", "Avg / person", "No-shows"]);
   });
 });

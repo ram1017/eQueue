@@ -30,9 +30,11 @@ export class VisitorController {
   @Put('events/:id/notify')
   @ApiOkResponse({ description: 'NotifyResponse { notify: true }' })
   @ApiNotFoundResponse({ description: 'EVENT_NOT_FOUND' })
-  @ApiConflictResponse({ description: 'NOTIFY_NOT_ALLOWED: the queue is already open, or the event is over' })
+  @ApiConflictResponse({
+    description: 'NOTIFY_NOT_ALLOWED (the queue is already open, or the event is over), NOTIFY_EMAIL_REQUIRED (set one first)',
+  })
   async notifyOn(@CurrentUser() user: User, @Param('id', ParseUUIDPipe) id: string): Promise<NotifyResponse> {
-    return { notify: await this.visitor.notifyOn(user.id, id) };
+    return { notify: await this.visitor.notifyOn(user, id) };
   }
 
   @Delete('events/:id/notify')

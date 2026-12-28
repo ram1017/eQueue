@@ -6,6 +6,64 @@ Entry template: **Built** · **New ideas** · **Challenges and fixes** · **Deci
 
 ---
 
+## 2026-12-28 · Forms check first, then save; phone sign-in spinner
+
+### Built
+- **Create event checks the form in the browser before sending.** If something is wrong, there's no spinner and nothing is sent. The page scrolls to the first problem and puts the cursor there. The checks are the same ones the server uses (`parseCreateEventForm`).
+- **Errors from the server are revealed the same way**, for example "the start time has passed": the page scrolls to the message.
+- **One reusable hook** does the scrolling: `useRevealFirstError` in `src/lib/hooks`. It finds the first field marked invalid or the first alert message.
+- **The Notify me email box** checks the address format before sending.
+- **After entering the sign-in code,** the app does a full page load instead of a move inside the app. On phones the in-app move could hang, leaving the spinner running even though the sign-in had worked.
+
+### New ideas
+- **Check first, then show progress:** a spinner should only appear once the request is really going out.
+
+### Challenges and fixes
+- **The phone spinner.** The API log and database showed the code was accepted and a session was created, so the backend was fine. The client-side page change was what never finished.
+
+### Decisions to review
+- **No other forms were changed.** Login, welcome, profile name, profile notify email and join-by-code already check in the browser and keep their Save button disabled until the input is valid. Their errors also appear right next to the button.
+
+### Your next steps
+- On your phone: sign in, then try to create an event with a past time. The page should jump to the date field.
+
+---
+
+## 2026-12-21 · F5: the host console
+
+### Built
+- **Host buttons, all real:** Open queue, Start, Pause, Resume, Close (asks first), Next, No-show for the person being served, and Remove for anyone waiting. The API side is a new module, `apps/api/src/console`.
+- **Four tiles on the host page:** Waiting (groups and people), Served, Avg per person, and No-shows.
+- **The host page updates live** over its own stream (`GET /me/events/:id/live`). The old 15-second refresh is gone.
+- **Tracker:** a "Paused" state that shows your place but no wait, and "Event closed" when the host closes the event while you're in line.
+- **"Queue is open" emails** go to everyone who tapped Notify me:
+  - People who signed in by phone are asked for an email once.
+  - That address is saved as `users.notify_email` and can be changed on the profile page.
+  - The worker sends 100 emails per Resend call and records who got one, so nobody is emailed twice.
+- **Two new worker jobs:** `event-closed` (marks everyone still in line as `left`) and `notify-queue-open` (the emails).
+- **Migration `0004_notify_email`** adds `users.notify_email` and `event_notify.notified_at`.
+
+### New ideas
+- **Conditional UPDATE:** `UPDATE events SET status = 'paused' WHERE status = 'live'`. If two taps race, only one changes a row and the other gets "not allowed". No locks are needed.
+- **Idempotency key:** a label sent with a request, so that if the same request is sent again (a retry), the service does nothing new. Resend keeps it for 24 hours.
+- **Throttled refresh:** a burst of joins redraws the host page at most once a second, not once per join.
+
+### Challenges and fixes
+- **A join landing at the moment of close.** The close script sets "closed" and empties the line in one step, so a join either gets in before it (and is ended with everyone else) or is refused. A join whose save job reaches Postgres after the close job is ended as `left` by the save job itself. The e2e test runs 20 joins at once during a close.
+- **Two places changed one thing.** Start and Next lived in `events/`. They moved to `console/` with the other host actions, so `events/` only creates, edits and reads.
+
+### Decisions to review
+- The alert email isn't confirmed with a code. It only ever receives "the queue is open", but someone could type a stranger's address. If that becomes a problem, confirm it with a code.
+- There's no automatic no-show. The host presses No-show.
+- While paused: joins are allowed, waits are hidden, and Next and No-show are refused.
+
+### Your next steps
+1. Run `pnpm db:migrate` (adds the two columns).
+2. Add to `.env.example`: `SQS_EVENT_CLOSED_URL`, `SQS_NOTIFY_QUEUE_OPEN_URL`, `WEB_URL` (and `SQS_BOOKING_STATUS_URL` from F4).
+3. Restart `pnpm dev`. The worker now reads four queues.
+
+---
+
 ## 2026-12-21 · "Uncached data" error when switching home tabs
 
 ### Built

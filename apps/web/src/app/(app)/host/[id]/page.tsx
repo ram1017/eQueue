@@ -6,7 +6,8 @@ import { Chip } from "@/components/ui/chip";
 import { Icon } from "@/components/ui/icons";
 import { SectionLabel } from "@/components/ui/section-label";
 import { HOST_STATUS_BADGE } from "@/features/home/view-models";
-import { AutoRefresh } from "@/features/host/auto-refresh";
+import { HostLiveRefresh } from "@/features/host/host-live-refresh";
+import { HostSecondaryActions } from "@/features/host/host-secondary-actions";
 import { HostStepButton } from "@/features/host/host-step-button";
 import { QueueList } from "@/features/host/queue-list";
 import { hostPageView } from "@/features/host/view-model";
@@ -15,9 +16,9 @@ import { getHostedEvent, getRequestTime } from "@/lib/api";
 export const metadata: Metadata = { title: "Manage event" };
 
 /**
- * One hosted event. The next step sits at the top: Saved -> Open queue, Queued -> Start event,
- * Live -> Serve next (and Remove on each row). Then numbers, the queue, and the event's details.
- * A draft opens the form instead.
+ * One hosted event. The next step sits at the top: Saved -> Open queue, Queued -> Start event, Live -> Next (with
+ * No-show, Pause and Close below it, and Remove on each row), Paused -> Resume. Then numbers, the queue, and the
+ * event's details. The page stays live while the event runs. A draft opens the form instead.
  */
 export default async function HostEventPage({ params }: PageProps<"/host/[id]">) {
   const { id } = await params;
@@ -30,7 +31,7 @@ export default async function HostEventPage({ params }: PageProps<"/host/[id]">)
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      {view.live && <AutoRefresh />}
+      {view.live && <HostLiveRefresh eventId={event.id} />}
 
       <header className="flex items-start gap-3">
         <Link
@@ -73,6 +74,11 @@ export default async function HostEventPage({ params }: PageProps<"/host/[id]">)
           </div>
           {view.action && <HostStepButton eventId={event.id} kind={view.action.kind} label={view.action.label} />}
         </div>
+        {view.secondary.length > 0 && (
+          <div className="mt-5 border-t border-line pt-4">
+            <HostSecondaryActions eventId={event.id} actions={view.secondary} />
+          </div>
+        )}
       </section>
 
       {view.stats.length > 0 && (

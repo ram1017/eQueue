@@ -68,6 +68,8 @@ export class BookingsService {
       aheadAtJoin: outcome.ahead,
     };
     await this.queue.saveLiveBooking(bookingId, { ...record, seq: outcome.seq, aheadAtJoin: outcome.ahead });
+    // The host's console shows the new party (trackers already in line do not move: a join goes to the back).
+    await this.queue.publish(event.id);
     try {
       await this.jobs.persistBooking({ bookingId, eventId: event.id, userId, partySize, seq: outcome.seq, joinedAt });
     } catch (error) {

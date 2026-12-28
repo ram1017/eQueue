@@ -29,6 +29,13 @@
       "when": 1797791646642,
       "tag": "0003_bookings_rejoin",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797852529901,
+      "tag": "0004_notify_email",
+      "breakpoints": true
     }
   ]
 }

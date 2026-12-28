@@ -10,7 +10,17 @@ export const WorkerEnvSchema = z.object({
   /** The queues main.ts reads locally (ElasticMQ). On Lambda, SQS hands the messages over; these are not used there. */
   SQS_PERSIST_BOOKING_URL: z.url().default('http://localhost:9324/000000000000/persist-booking'),
   SQS_BOOKING_STATUS_URL: z.url().default('http://localhost:9324/000000000000/booking-status'),
+  SQS_EVENT_CLOSED_URL: z.url().default('http://localhost:9324/000000000000/event-closed'),
+  SQS_NOTIFY_QUEUE_OPEN_URL: z.url().default('http://localhost:9324/000000000000/notify-queue-open'),
   AWS_REGION: z.string().min(1).default('ap-south-1'),
+  /** Resend, for "the queue is open" emails (the same key and sender as the API). Without a key: printed (dev only). */
+  RESEND_API_KEY: z.string().startsWith('re_', 'RESEND_API_KEY starts with re_').optional(),
+  EMAIL_FROM: z.string().min(3).default('eQueue <onboarding@resend.dev>'),
+  /** The web app's address, for links in emails. */
+  WEB_URL: z.url().default('http://localhost:3000'),
+}).refine((env) => env.NODE_ENV !== 'production' || env.RESEND_API_KEY, {
+  path: ['RESEND_API_KEY'],
+  message: 'RESEND_API_KEY is required in production ("queue is open" emails)',
 });
 export type WorkerEnv = z.infer<typeof WorkerEnvSchema>;
 

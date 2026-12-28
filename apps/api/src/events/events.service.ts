@@ -1,22 +1,11 @@
-import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { randomInt } from 'node:crypto';
-import type {
-  BookingStatusJob,
-  CreateEventRequest, EventSummary, HostEvent, HostQueueEntry, HostServing, UpdateEventRequest } from '@equeue/contracts';
+import type { CreateEventRequest, EventSummary, HostEvent, HostQueueEntry, HostServing, UpdateEventRequest } from '@equeue/contracts';
 import { and, asc, type DbHandle, eq, type Event, events, inArray, type NewEvent, users } from '@equeue/db';
-import {
-  type EventHostAction,
-  EVENT_STATUSES,
-  etaMinutes,
-  generateEventCode,
-  initialEventStatus,
-  nextEventStatus,
-} from '@equeue/domain';
+import { etaMinutes, generateEventCode, initialEventStatus } from '@equeue/domain';
 import { apiError } from '../common/api-error.js';
 import { DB_HANDLE } from '../database/database.module.js';
-import { JobsService } from '../jobs/jobs.service.js';
 import { type QueueSize, QueueService } from '../queue/queue.service.js';
-import { EventCacheService } from './event-cache.service.js';
 
 /** The host's view shows the first parties only; `inQueue` has the full count. Paging comes with the console (F5). */
 export const HOST_QUEUE_LIMIT = 100;
@@ -32,24 +21,15 @@ function secureRandom(): number {
   return randomInt(0, 2 ** 32) / 2 ** 32;
 }
 
-/** Statuses an action applies to, for a conditional UPDATE (`nextEventStatus` in @equeue/domain has the rules). */
-function sourcesOf(action: EventHostAction) {
-  return EVENT_STATUSES.filter((status) => nextEventStatus(status, action) !== null);
-}
-
 /**
  * Events a host creates and manages (F2). Postgres is the record; the people waiting come from the Redis queue (F3).
- * Start and Next (F4); pause, resume, close and no-show come with the console (F5).
+ * The host's actions on a running event are in `console/`.
  */
 @Injectable()
 export class EventsService {
-  private readonly logger = new Logger(EventsService.name);
-
   constructor(
     @Inject(DB_HANDLE) private readonly handle: DbHandle,
     @Inject(QueueService) private readonly queue: QueueService,
-    @Inject(EventCacheService) private readonly eventCache: EventCacheService,
-    @Inject(JobsService) private readonly jobs: JobsService,
   ) {}
 
   /** `POST /events`: a draft, a saved event (queue opens later) or an open queue, with a fresh unique code. */
@@ -95,72 +75,13 @@ export class EventsService {
     return rows.map((row, i) => toSummary(row, sizes[i]));
   }
 
-  /**
-   * `POST /events/:id/start`: the host starts serving (open → live). The status check is part of the UPDATE, so two
-   * presses cannot both start it. Redis gets the status right after: from then on "Next" works and waits run.
-   */
-  async start(hostId: string, eventId: string): Promise<HostEvent> {
-    const action: EventHostAction = 'start';
-    const [row] = await this.handle.db
-      .update(events)
-      .set({ status: 'live' })
-      .where(and(eq(events.id, eventId), eq(events.hostId, hostId), inArray(events.status, sourcesOf(action))))
-      .returning();
-    if (!row) {
-      await this.findOwned(hostId, eventId);
-      throw apiError(HttpStatus.CONFLICT, 'INVALID_TRANSITION', 'Only a queued event can be started.');
-    }
-    await this.queue.setStatus(row.id, row.status, row.minPerPerson);
-    await this.eventCache.forget(row.code);
-    await this.queue.publish(row.id);
-    return this.withQueue(row);
-  }
-
-  /**
-   * `POST /events/:id/next`: the party being served is done, and the first in line is called. One Redis script does
-   * both (see QueueService.next); Postgres follows through `booking-status` jobs, like the join.
-   */
-  async next(hostId: string, eventId: string): Promise<HostEvent> {
-    const row = await this.findOwned(hostId, eventId);
-    // Redis may not know the event yet (it lost its data, or nobody joined since the API started).
-    await this.queue.ensureStatus(row.id, row.status, row.minPerPerson);
-    const now = Date.now();
-    const outcome = await this.queue.next(row.id, now);
-    if (!outcome.ok) {
-      throw outcome.code === 'QUEUE_EMPTY'
-        ? apiError(HttpStatus.CONFLICT, 'QUEUE_EMPTY', 'Nobody is waiting.')
-        : apiError(HttpStatus.CONFLICT, 'INVALID_TRANSITION', 'Next works only while the event is live.');
-    }
-    const at = new Date(now).toISOString();
-    const { served, calledBookingId, previousNextAt } = outcome;
-    if (served) {
-      // The served party was called by the previous Next: that gap is how long serving them took.
-      if (previousNextAt !== null) await this.queue.recordServe(row.id, (now - previousNextAt) / 60_000, served.partySize);
-      await this.queue.markBooking(served.bookingId, 'served');
-    }
-    if (calledBookingId) await this.queue.markBooking(calledBookingId, 'called');
-    await this.queue.publish(row.id);
-    if (served) await this.sendStatus({ bookingId: served.bookingId, status: 'served', at });
-    if (calledBookingId) await this.sendStatus({ bookingId: calledBookingId, status: 'called', at });
-    return this.withQueue(row);
-  }
-
-  /** Redis has already decided, so a job that is not sent only leaves Postgres behind: log it, do not fail the Next. */
-  private async sendStatus(job: BookingStatusJob): Promise<void> {
-    try {
-      await this.jobs.bookingStatus(job);
-    } catch (error) {
-      this.logger.error(`booking-status not sent for booking ${job.bookingId}: ${(error as Error).message}`);
-    }
-  }
-
   /** `GET /me/events/:id`: one of this host's events with everything the console shows. */
   async getForHost(hostId: string, eventId: string): Promise<HostEvent> {
-    return this.withQueue(await this.findOwned(hostId, eventId));
+    return this.hostView(await this.findOwned(hostId, eventId));
   }
 
-  /** The event with its line from Redis: the first parties with names, and the party being served. */
-  private async withQueue(row: Event): Promise<HostEvent> {
+  /** The event with its line from Redis: the first parties with names, the party being served, the counters. */
+  async hostView(row: Event): Promise<HostEvent> {
     const [[size], state] = await Promise.all([
       this.queue.queueSizes([row.id]),
       this.queue.liveState(row.id, { first: HOST_QUEUE_LIMIT }),
@@ -196,7 +117,7 @@ export class EventsService {
   }
 
   /** Someone else's event answers exactly like a missing one, so ids cannot be probed. */
-  private async findOwned(hostId: string, eventId: string): Promise<Event> {
+  async findOwned(hostId: string, eventId: string): Promise<Event> {
     const [row] = await this.handle.db
       .select()
       .from(events)
@@ -248,7 +169,7 @@ export function estWaitMinutes(size: QueueSize, hostMinPerPerson: number | null)
   return etaMinutes(size.inQueue, size.minPerPerson ?? hostMinPerPerson) ?? 0;
 }
 
-const NO_QUEUE: QueueSize = { inQueue: 0, minPerPerson: null, status: null };
+const NO_QUEUE: QueueSize = { inQueue: 0, served: 0, noShows: 0, minPerPerson: null, status: null };
 
 export function toSummary(row: Event, size: QueueSize = NO_QUEUE): EventSummary {
   return {
@@ -277,6 +198,9 @@ export function toHostEvent(
     ...(row.details.description && { description: row.details.description }),
     ...(row.minPerPerson !== null && { minPerPerson: row.minPerPerson }),
     queue,
-    ...(row.status === 'live' && { nowServing }),
+    served: size.served,
+    noShows: size.noShows,
+    paceMinutes: size.minPerPerson ?? row.minPerPerson,
+    ...((row.status === 'live' || row.status === 'paused') && { nowServing }),
   };
 }

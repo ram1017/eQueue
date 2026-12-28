@@ -4,6 +4,10 @@ import { SQSClient, SendMessageCommand } from '@aws-sdk/client-sqs';
 import {
   type BookingStatusJob,
   BookingStatusJobSchema,
+  type EventClosedJob,
+  EventClosedJobSchema,
+  type NotifyQueueOpenJob,
+  NotifyQueueOpenJobSchema,
   type PersistBookingJob,
   PersistBookingJobSchema,
 } from '@equeue/contracts';
@@ -18,10 +22,14 @@ export class JobsService implements OnApplicationShutdown {
   private readonly sqs: SQSClient;
   private readonly persistBookingUrl: string;
   private readonly bookingStatusUrl: string;
+  private readonly eventClosedUrl: string;
+  private readonly notifyQueueOpenUrl: string;
 
   constructor(@Inject(ConfigService) config: ConfigService<Env, true>) {
     this.persistBookingUrl = config.get('SQS_PERSIST_BOOKING_URL', { infer: true });
     this.bookingStatusUrl = config.get('SQS_BOOKING_STATUS_URL', { infer: true });
+    this.eventClosedUrl = config.get('SQS_EVENT_CLOSED_URL', { infer: true });
+    this.notifyQueueOpenUrl = config.get('SQS_NOTIFY_QUEUE_OPEN_URL', { infer: true });
     const local = isLocalUrl(this.persistBookingUrl);
     this.sqs = new SQSClient({
       region: config.get('AWS_REGION', { infer: true }),
@@ -40,6 +48,16 @@ export class JobsService implements OnApplicationShutdown {
   /** Queue `booking-status`. */
   async bookingStatus(job: BookingStatusJob): Promise<void> {
     await this.send(this.bookingStatusUrl, BookingStatusJobSchema.parse(job));
+  }
+
+  /** Queue `event-closed`. */
+  async eventClosed(job: EventClosedJob): Promise<void> {
+    await this.send(this.eventClosedUrl, EventClosedJobSchema.parse(job));
+  }
+
+  /** Queue `notify-queue-open`. */
+  async notifyQueueOpen(job: NotifyQueueOpenJob): Promise<void> {
+    await this.send(this.notifyQueueOpenUrl, NotifyQueueOpenJobSchema.parse(job));
   }
 
   private async send(queueUrl: string, body: unknown): Promise<void> {

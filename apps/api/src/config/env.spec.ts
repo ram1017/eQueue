@@ -6,6 +6,14 @@ const valid = {
   AUTH_SECRET: 'x'.repeat(32),
 };
 
+const sqs = (name: string) => `https://sqs.ap-south-1.amazonaws.com/123456789012/${name}`;
+const REAL_QUEUES = {
+  SQS_PERSIST_BOOKING_URL: sqs('persist-booking'),
+  SQS_BOOKING_STATUS_URL: sqs('booking-status'),
+  SQS_EVENT_CLOSED_URL: sqs('event-closed'),
+  SQS_NOTIFY_QUEUE_OPEN_URL: sqs('notify-queue-open'),
+};
+
 describe('validateEnv', () => {
   it('accepts the minimum and fills defaults', () => {
     expect(validateEnv(valid)).toEqual({
@@ -16,18 +24,20 @@ describe('validateEnv', () => {
       EMAIL_FROM: 'eQueue <onboarding@resend.dev>',
       SQS_PERSIST_BOOKING_URL: 'http://localhost:9324/000000000000/persist-booking',
       SQS_BOOKING_STATUS_URL: 'http://localhost:9324/000000000000/booking-status',
+      SQS_EVENT_CLOSED_URL: 'http://localhost:9324/000000000000/event-closed',
+      SQS_NOTIFY_QUEUE_OPEN_URL: 'http://localhost:9324/000000000000/notify-queue-open',
       AWS_REGION: 'ap-south-1',
     });
   });
 
-  it('refuses the local SQS queue in production', () => {
+  it('refuses every local SQS queue in production, naming each one', () => {
     const production = { ...valid, NODE_ENV: 'production', RESEND_API_KEY: 're_x', EMAIL_FROM: 'eQueue <no-reply@equeue.in>' };
-    expect(() => validateEnv(production)).toThrow(/SQS_PERSIST_BOOKING_URL/);
-    const realQueue = 'https://sqs.ap-south-1.amazonaws.com/123456789012/persist-booking';
-    expect(() => validateEnv({ ...production, SQS_PERSIST_BOOKING_URL: realQueue })).toThrow(/SQS_BOOKING_STATUS_URL/);
-    const realStatusQueue = 'https://sqs.ap-south-1.amazonaws.com/123456789012/booking-status';
-    const env = validateEnv({ ...production, SQS_PERSIST_BOOKING_URL: realQueue, SQS_BOOKING_STATUS_URL: realStatusQueue });
-    expect(env.SQS_PERSIST_BOOKING_URL).toBe(realQueue);
+    expect(() => validateEnv(production)).toThrow(
+      /SQS_PERSIST_BOOKING_URL[\s\S]*SQS_BOOKING_STATUS_URL[\s\S]*SQS_EVENT_CLOSED_URL[\s\S]*SQS_NOTIFY_QUEUE_OPEN_URL/,
+    );
+    // Only the one left at its local default is named.
+    const { SQS_EVENT_CLOSED_URL: _left, ...allButOne } = REAL_QUEUES;
+    expect(() => validateEnv({ ...production, ...allButOne })).toThrow(/^(?![\s\S]*SQS_BOOKING_STATUS_URL)[\s\S]*SQS_EVENT_CLOSED_URL/);
   });
 
   it('turns PORT text into a number', () => {
@@ -81,8 +91,7 @@ describe('validateEnv', () => {
       NODE_ENV: 'production',
       RESEND_API_KEY: 're_123',
       EMAIL_FROM: 'eQueue <no-reply@equeue.in>',
-      SQS_PERSIST_BOOKING_URL: 'https://sqs.ap-south-1.amazonaws.com/123456789012/persist-booking',
-      SQS_BOOKING_STATUS_URL: 'https://sqs.ap-south-1.amazonaws.com/123456789012/booking-status',
+      ...REAL_QUEUES,
     });
     expect(env.EMAIL_FROM).toBe('eQueue <no-reply@equeue.in>');
   });

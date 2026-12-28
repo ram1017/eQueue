@@ -33,9 +33,25 @@ export class UsersService {
     if (!user) throw new Error(`No user ${id}`);
     return user;
   }
+
+  /** The email for alerts, kept for later ones (stored lower case, like sign-in emails). */
+  async setNotifyEmail(id: string, email: string): Promise<User> {
+    const [user] = await this.handle.db
+      .update(users)
+      .set({ notifyEmail: email.trim().toLowerCase() })
+      .where(eq(users.id, id))
+      .returning();
+    if (!user) throw new Error(`No user ${id}`);
+    return user;
+  }
 }
 
-/** The contract shape of a user: never the phone, email or internal fields. */
+/** Where this person's alerts go: the email they gave for alerts, else their sign-in email, else nowhere. */
+export function alertEmailOf(user: Pick<User, 'notifyEmail' | 'email'>): string | null {
+  return user.notifyEmail ?? user.email;
+}
+
+/** The contract shape of a user: never the phone, sign-in email or internal fields. */
 export function toMe(user: User): Me {
-  return { id: user.id, name: user.name, verified: user.verifiedAt !== null };
+  return { id: user.id, name: user.name, verified: user.verifiedAt !== null, notifyEmail: alertEmailOf(user) };
 }

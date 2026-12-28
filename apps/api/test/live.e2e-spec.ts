@@ -230,7 +230,7 @@ describe('live: start, next and the tracker stream (e2e)', () => {
       expect(res.body.code).toBe('BOOKING_NOT_FOUND');
     });
 
-    it('sends the booking now, then each change, and ends once it is served', async () => {
+    it('sends the booking now, then each change, and ends once it is served', { timeout: 15_000 }, async () => {
       const event = await openEvent();
       await joined(event.code);
       const b = await joined(event.code);

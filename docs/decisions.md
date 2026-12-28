@@ -2,6 +2,12 @@
 
 | Decision | Why | Revisit when |
 |---|---|---|
+| "Queue is open" alerts by email (Resend): `users.notify_email`, asked for when a phone account taps Notify me, kept for later alerts; not verified with a code (2026-12-21) | Owner's choice; no push or SMS channel exists yet; it only ever receives "the queue you asked about is open" | Abuse (alerts to strangers' addresses): verify with a code; push or SMS arrives |
+| No automatic no-show (2026-12-21) | Only the host knows when someone did not come; a timer would end people who are walking up | Hosts forget to press No-show often |
+| Paused hides waits but keeps joins open; Next and No-show are refused while paused; Remove works while open, live or paused (2026-12-21) | A pause has no known length; the line can still grow; removing a wrong entry should not need a start | - |
+| Close empties the Redis line in one script with the status change; Postgres follows through `event-closed`; a late persisted join is ended as `left` by persist-booking (2026-12-21) | No join can slip in after the close, and no row stays `waiting` in a closed event | - |
+| Host console actions live in their own module (`apps/api/src/console`) (2026-12-21) | Eight actions with Redis and job side effects; events/ keeps create, edit and read | - |
+| Live refreshes at most once per second per event and instance; joins publish (2026-12-21) | The host console needs joins; a rush must not re-read the line on every join | Trackers need faster than 1 s |
 | F4 includes the host's Start and Next (2026-12-21) | Without them nothing moves on the live tracker; pause, resume, close, no-show, remove and the host live feed stay in F5 | - |
 | Status changes reach Postgres through a `booking-status` SQS job; the worker's UPDATE is conditional on the allowed previous status (2026-12-21) | Same path as joins; a repeat or late job does nothing; a job ahead of its insert is retried | - |
 | Pace from the gap between two Nexts, per person, smoothed (`nextPace`: 30% new sample, capped at 3× the pace) (2026-12-21) | No extra host input; a long break counts as at most 3 serves | Hosts double-tap Next often: ignore samples under a few seconds |

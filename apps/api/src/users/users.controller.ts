@@ -1,7 +1,13 @@
 import { Body, Controller, Get, Inject, Put } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { ApiOkResponse, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
-import { type Me, type UpdateMeRequest, UpdateMeRequestSchema } from '@equeue/contracts';
+import {
+  type Me,
+  type UpdateMeRequest,
+  UpdateMeRequestSchema,
+  type UpdateNotifyEmailRequest,
+  UpdateNotifyEmailRequestSchema,
+} from '@equeue/contracts';
 import type { User } from '@equeue/db';
 import { toMe, UsersService } from './users.service.js';
 
@@ -13,7 +19,7 @@ export class UsersController {
   constructor(@Inject(UsersService) private readonly users: UsersService) {}
 
   @Get()
-  @ApiOkResponse({ description: 'Me { id, name (null until set), verified }' })
+  @ApiOkResponse({ description: 'Me { id, name (null until set), verified, notifyEmail }' })
   me(@CurrentUser() user: User): Me {
     return toMe(user);
   }
@@ -22,5 +28,14 @@ export class UsersController {
   @ApiOkResponse({ description: 'The updated Me' })
   async update(@CurrentUser() user: User, @Body({ schema: UpdateMeRequestSchema }) body: UpdateMeRequest): Promise<Me> {
     return toMe(await this.users.setName(user.id, body.name));
+  }
+
+  @Put('notify-email')
+  @ApiOkResponse({ description: 'The updated Me: alerts go to this email from now on' })
+  async notifyEmail(
+    @CurrentUser() user: User,
+    @Body({ schema: UpdateNotifyEmailRequestSchema }) body: UpdateNotifyEmailRequest,
+  ): Promise<Me> {
+    return toMe(await this.users.setNotifyEmail(user.id, body.email));
   }
 }

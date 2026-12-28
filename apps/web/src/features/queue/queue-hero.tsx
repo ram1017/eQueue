@@ -75,6 +75,18 @@ export function QueueHero({ title, venue, state }: QueueHeroProps) {
         </>
       )}
 
+      {state.phase === "paused" && (
+        <>
+          <div className="mt-6">
+            <Numeral value={`#${state.position}`} caption="your place in line" />
+          </div>
+          <p className="mt-6 flex items-center gap-2 text-sm text-muted">
+            <Icon name="clock" className="size-4 shrink-0 text-lime" />
+            The host paused for a moment. Your place is kept; the wait comes back when they resume.
+          </p>
+        </>
+      )}
+
       {state.phase === "finished" && (
         <p className="mt-6 text-muted">This queue is finished. Your booking is kept in Past.</p>
       )}

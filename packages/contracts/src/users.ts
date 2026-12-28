@@ -13,9 +13,21 @@ export const MeSchema = z.object({
   name: UserNameSchema.nullable(),
   /** True once the person has proved they own their phone or email with a code. */
   verified: z.boolean(),
+  /**
+   * Where alerts ("the queue you asked about is open") are emailed: the one set with `PUT /me/notify-email`, else the
+   * sign-in email. `null` for a phone account that has not given one yet.
+   */
+  notifyEmail: z.email().nullable(),
 });
 export type Me = z.infer<typeof MeSchema>;
 
 /** `PUT /me`: set the name. Answers with the new `Me`. */
 export const UpdateMeRequestSchema = z.object({ name: UserNameSchema });
 export type UpdateMeRequest = z.infer<typeof UpdateMeRequestSchema>;
+
+/**
+ * `PUT /me/notify-email`: the email for alerts, kept for later ones too. Stored lower case. Not verified with a code:
+ * it only ever receives "a queue you asked about is open". Answers with the new `Me`.
+ */
+export const UpdateNotifyEmailRequestSchema = z.object({ email: z.email("Enter a valid email address").max(254) });
+export type UpdateNotifyEmailRequest = z.infer<typeof UpdateNotifyEmailRequestSchema>;
