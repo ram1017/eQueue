@@ -84,6 +84,22 @@ return { 'OK' }
 `;
 
 /**
+ * The visitor leaves (F6), whatever the event's status: only that exact active booking. A waiting party leaves the line
+ * (everyone behind moves up); a called one frees the "now serving" slot, and the host presses Next. Counts nothing.
+ * KEYS: queue, party, ub, called. ARGV: userId, bookingId. Answers { 'OK' } or { 'BOOKING_NOT_ACTIVE' }.
+ */
+const LEAVE_SCRIPT = `
+if redis.call('HGET', KEYS[3], ARGV[1]) ~= ARGV[2] then return { 'BOOKING_NOT_ACTIVE' } end
+if redis.call('ZREM', KEYS[1], ARGV[1]) == 1 then
+  redis.call('HDEL', KEYS[2], ARGV[1])
+elseif redis.call('HGET', KEYS[4], 'bookingId') == ARGV[2] then
+  redis.call('DEL', KEYS[4])
+end
+redis.call('HDEL', KEYS[3], ARGV[1])
+return { 'OK' }
+`;
+
+/**
  * Closing: the status becomes closed (joins stop at once) and the line is emptied, in one step. Answers the ids of
  * every booking that was still active (waiting or called): they end as `left`. KEYS: stats, queue, party, ub, called.
  */
@@ -255,6 +271,22 @@ export class QueueService {
     )) as string[];
     if (code === 'OK' || code === 'INVALID_TRANSITION' || code === 'NOT_IN_QUEUE') return code;
     throw new Error(`Unexpected remove reply: ${code}`);
+  }
+
+  /** The visitor gives their place up. See LEAVE_SCRIPT. */
+  async leave(eventId: string, userId: string, bookingId: string): Promise<'OK' | 'BOOKING_NOT_ACTIVE'> {
+    const [code] = (await this.redis.client.eval(
+      LEAVE_SCRIPT,
+      4,
+      queueKeys.queue(eventId),
+      queueKeys.party(eventId),
+      queueKeys.userBooking(eventId),
+      queueKeys.called(eventId),
+      userId,
+      bookingId,
+    )) as string[];
+    if (code === 'OK' || code === 'BOOKING_NOT_ACTIVE') return code;
+    throw new Error(`Unexpected leave reply: ${code}`);
   }
 
   /** Closes the event in Redis and empties its line. Answers the bookings that were still active. See CLOSE_SCRIPT. */

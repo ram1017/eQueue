@@ -205,6 +205,59 @@ describe('host console (e2e)', () => {
     });
   });
 
+  describe('leave (visitor, F6)', () => {
+    const leave = (who: { cookie: string; booking: { id: string } }) =>
+      request(server).post(`/bookings/${who.booking.id}/leave`).set('Cookie', who.cookie);
+
+    it('lets a waiting person leave: everyone behind moves up, nothing counts, and they may join again', async () => {
+      const event = await newEvent();
+      const a = await joined(event.code);
+      const b = await joined(event.code, 2);
+      expect(await booking(b)).toMatchObject({ ahead: 1 });
+
+      const left = BookingSummarySchema.parse((await leave(a).expect(200)).body);
+      expect(left).toMatchObject({ id: a.booking.id, status: 'left', ahead: null });
+      expect(await booking(b)).toMatchObject({ ahead: 0 });
+      expect(jobs.statuses).toContainEqual(expect.objectContaining({ bookingId: a.booking.id, status: 'left' }));
+
+      const view = await hostView(await request(server).get(`/me/events/${event.id}`).set('Cookie', host.cookie).expect(200));
+      expect(view).toMatchObject({ inQueue: 1, noShows: 0, served: 0 });
+      expect(view.queue.map((entry) => entry.bookingId)).toEqual([b.booking.id]);
+
+      expect((await leave(a).expect(409)).body.code).toBe('BOOKING_NOT_ACTIVE');
+      await join(a.cookie, event.code).expect(201);
+    });
+
+    it('lets the called person leave: the slot frees and Next calls the following one', async () => {
+      const event = await newEvent();
+      const a = await joined(event.code);
+      const b = await joined(event.code);
+      await act(event.id, 'start').expect(200);
+      await act(event.id, 'next').expect(200);
+      expect(await booking(a)).toMatchObject({ status: 'called' });
+
+      await leave(a).expect(200);
+      const after = await hostView(await request(server).get(`/me/events/${event.id}`).set('Cookie', host.cookie).expect(200));
+      expect(after).toMatchObject({ nowServing: null, served: 0, noShows: 0 });
+
+      const next = await hostView(await act(event.id, 'next').expect(200));
+      expect(next.nowServing?.bookingId).toBe(b.booking.id);
+      expect(next.served).toBe(0);
+    });
+
+    it("answers 404 for someone else's booking, and 409 once the event closed", async () => {
+      const event = await newEvent();
+      const a = await joined(event.code);
+      const stranger = await testUsers.signedIn('Stranger');
+      const res = await request(server).post(`/bookings/${a.booking.id}/leave`).set('Cookie', stranger.cookie).expect(404);
+      expect(res.body.code).toBe('BOOKING_NOT_FOUND');
+      expect(await booking(a)).toMatchObject({ status: 'waiting' });
+
+      await act(event.id, 'close').expect(200);
+      expect((await leave(a).expect(409)).body.code).toBe('BOOKING_NOT_ACTIVE');
+    });
+  });
+
   describe('close', () => {
     it('ends everyone still in line as left, stops joins, and sends the close job', async () => {
       const event = await newEvent();

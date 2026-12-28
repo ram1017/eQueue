@@ -80,6 +80,27 @@ export class BookingsService {
     return this.summarize(record, event);
   }
 
+  /**
+   * `POST /bookings/:id/leave`. Redis decides (one script), then the record, one live message and a `booking-status`
+   * job for Postgres. Someone else's booking answers 404 like a missing one.
+   */
+  async leave(userId: string, bookingId: string): Promise<BookingSummary> {
+    const { record, event } = await this.find(userId, bookingId);
+    const notActive = () => apiError(HttpStatus.CONFLICT, 'BOOKING_NOT_ACTIVE', 'This booking has already ended.');
+    if (!isActiveBooking(record.status)) throw notActive();
+    if ((await this.queue.leave(event.id, userId, bookingId)) !== 'OK') throw notActive();
+
+    await this.queue.markBookings([bookingId], 'left');
+    await this.queue.publish(event.id);
+    try {
+      await this.jobs.bookingStatus({ bookingId, status: 'left', at: new Date().toISOString() });
+    } catch (error) {
+      // Redis already let them go; the row stays `waiting` until the reconcile job (hardening). Log, do not refuse.
+      this.logger.error(`booking-status not sent for booking ${bookingId}: ${(error as Error).message}`);
+    }
+    return this.summarize({ ...record, status: 'left' }, event);
+  }
+
   /** `GET /bookings/:id`. Someone else's booking answers like a missing one. */
   async getOne(userId: string, bookingId: string): Promise<BookingSummary> {
     const { record, event } = await this.find(userId, bookingId);

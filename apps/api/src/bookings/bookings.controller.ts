@@ -20,7 +20,7 @@ import {
 import type { User } from '@equeue/db';
 import { BookingsService } from './bookings.service.js';
 
-/** The visitor's side of a queue (F3): join by code, then read the booking. */
+/** The visitor's side of a queue: join by code (F3), read the booking, leave it (F6). */
 @ApiTags('bookings')
 @ApiUnauthorizedResponse({ description: 'No session' })
 @Controller()
@@ -48,6 +48,15 @@ export class BookingsController {
   @ApiNotFoundResponse({ description: 'BOOKING_NOT_FOUND: no such booking, or not yours' })
   one(@CurrentUser() user: User, @Param('id', ParseUUIDPipe) id: string): Promise<BookingSummary> {
     return this.bookings.getOne(user.id, id);
+  }
+
+  @Post('bookings/:id/leave')
+  @HttpCode(200)
+  @ApiOkResponse({ description: 'BookingSummary, now left: your place is given up and you may join again' })
+  @ApiNotFoundResponse({ description: 'BOOKING_NOT_FOUND: no such booking, or not yours' })
+  @ApiConflictResponse({ description: 'BOOKING_NOT_ACTIVE: already served, left or ended' })
+  leave(@CurrentUser() user: User, @Param('id', ParseUUIDPipe) id: string): Promise<BookingSummary> {
+    return this.bookings.leave(user.id, id);
   }
 
   @Get('me/bookings')

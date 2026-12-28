@@ -6,6 +6,31 @@ Entry template: **Built** · **New ideas** · **Challenges and fixes** · **Deci
 
 ---
 
+## 2026-12-28 · F6: leaving a queue
+
+### Built
+- **`POST /bookings/:id/leave`:** the Leave button now works on real bookings.
+  - Someone waiting is taken out of the line, and everyone behind them moves up one place.
+  - Someone being served frees the "now serving" slot, and the host presses Next for the next person.
+  - It counts as neither served nor no-show, and the person can join the same event again.
+- **After leaving,** trackers and the host page update at once (one live message). The worker marks the row `left` in Postgres a moment later.
+- **Fixed:** the profile's alert-email box refused an address with spaces around it. The server now trims it and lower-cases it.
+
+### New ideas
+- **Checking "this exact booking":** the Redis script only acts if the person's active booking is still the one asked about. A stale Leave tap from an old tab, after a rejoin, can't remove the new booking.
+
+### Challenges and fixes
+- None new. The F5 test suites ran after your migration: 70 of 71 passed, and the one failure was the email trimming above.
+
+### Decisions to review
+- Leaving while being served doesn't call the next person automatically. The host presses Next, the same as after a no-show.
+- The past tab still shows the latest 50 bookings with no "load more". Paging can come later.
+
+### Your next steps
+- Try it: join an event from your phone, then leave. The host page should drop you right away.
+
+---
+
 ## 2026-12-28 · Forms check first, then save; phone sign-in spinner
 
 ### Built

@@ -29,5 +29,8 @@ export type UpdateMeRequest = z.infer<typeof UpdateMeRequestSchema>;
  * `PUT /me/notify-email`: the email for alerts, kept for later ones too. Stored lower case. Not verified with a code:
  * it only ever receives "a queue you asked about is open". Answers with the new `Me`.
  */
-export const UpdateNotifyEmailRequestSchema = z.object({ email: z.email("Enter a valid email address").max(254) });
+/** Spaces around the address and capitals are forgiven: stored trimmed and in lower case. */
+export const UpdateNotifyEmailRequestSchema = z.object({
+  email: z.string().trim().toLowerCase().pipe(z.email("Enter a valid email address").max(254)),
+});
 export type UpdateNotifyEmailRequest = z.infer<typeof UpdateNotifyEmailRequestSchema>;

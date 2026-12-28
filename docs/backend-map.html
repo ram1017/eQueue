@@ -639,11 +639,11 @@ const ENDPOINTS = [
     req: "MyBookingsQuery { tab: 'upcoming' | 'past' }", res: "BookingSummary[]", touches: ["pg", "redis"],
     steps: [["pg", "`WHERE user_id AND status IN (…)`: uses index (user_id, status)"], ["redis", "Upcoming only: pipeline `ZRANK` per booking"]],
     err: [], src: "contracts MyBookingsQuerySchema" },
-  { id: "leave", m: "POST", path: "/bookings/:id/leave", mod: "bookings", slice: "F6", auth: "Signed in (owner)", proto: "REST", st: "planned", flow: "leave",
+  { id: "leave", m: "POST", path: "/bookings/:id/leave", mod: "bookings", slice: "F6", auth: "Signed in (owner)", proto: "REST", st: "contract", flow: "leave",
     sum: "The visitor leaves the queue. Their booking becomes 'left' and everyone behind moves up.",
-    req: "—", res: "BookingSummary (status: left), assumed", touches: ["redis", "sqs", "pg"],
-    steps: [["pg", "Owner check; booking must be waiting or called"], ["redis", "Lua: `ZREM queue` (or clear `called`), `HDEL party`"], ["redis", "`PUBLISH live:{eventId}`"], ["sqs", "`booking-status { status: 'left' }`"]],
-    err: [["BOOKING_NOT_ACTIVE", 409, "Already finished"]], src: "architecture lifecycle" },
+    req: "—", res: "BookingSummary (status: left)", touches: ["redis", "sqs", "pg"],
+    steps: [["redis", "Owner check: `booking:{id}` (Postgres when Redis no longer has it); must be waiting or called"], ["redis", "`LEAVE_SCRIPT`: only if `ub[userId] == bookingId`: `ZREM queue` + `HDEL party`, or `DEL called` when it is the one being served; `HDEL ub`"], ["redis", "`booking:{id} status left`, `PUBLISH live:{eventId}`"], ["sqs", "`booking-status { status: 'left' }`"]],
+    err: [["BOOKING_NOT_FOUND", 404, "No such booking, or not yours"], ["BOOKING_NOT_ACTIVE", 409, "Already served, left or ended"]], src: "apps/api/src/bookings" },
 
   { id: "live-visitor", m: "SSE", path: "/bookings/:id/live", mod: "live", slice: "F4", auth: "Signed in (owner)", proto: "SSE", st: "contract", flow: "live",
     sum: "Live position and ETA for the tracker. The feature is planned (F4, useLiveBooking); the route name is my proposal.",
@@ -958,7 +958,7 @@ const ROAD = [
   ["F3", "Code lookup + booking", "Event page by code, join Lua script, persist job + worker, Notify me.", "queue-engine · worker-job", "Built: `@aws-sdk/client-sqs`, ElasticMQ locally, worker main.ts + lambda.ts."],
   ["F4", "Live position + ETA (built)", "SSE route, per-instance subscriber, ETA rules in domain, useLiveBooking; plus Start and Next with the booking-status job.", "queue-engine", "Load-test SSE fan-out early."],
   ["F5", "Host console (built)", "Open queue, pause, resume, close, no-show, remove, event-closed and notify-queue-open jobs (email via Resend), host live feed.", "queue-engine · worker-job", "No automatic no-show yet."],
-  ["F6", "My bookings + leave", "Upcoming / past tabs, leave, Your turn.", "add-api-endpoint", ""],
+  ["F6", "My bookings + leave (built)", "Upcoming / past tabs, leave (waiting or called), Your turn.", "add-api-endpoint", "Paging of the past tab later."],
   ["F7", "Profile + search", "Search (trigram), discover, profile stats.", "add-api-endpoint", "Stats route and discover rules are undefined."],
 ];
 function renderRoad() {

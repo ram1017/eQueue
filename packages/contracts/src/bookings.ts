@@ -64,10 +64,16 @@ export const JoinQueueRequestSchema = z.object({ partySize: z.number().int().pos
 export type JoinQueueRequest = z.infer<typeof JoinQueueRequestSchema>;
 
 /**
+ * `POST /bookings/:id/leave`: give your place up (F6). No body. Answers with the `BookingSummary`, now `left`; everyone
+ * behind moves up, and the person may join again. Works while waiting or called (then the host calls the next one).
+ */
+
+/**
  * Stable error codes of the booking routes: `EVENT_NOT_FOUND` (404, no such code, or a draft), `EVENT_NOT_OPEN` (409,
  * the queue is not open, live or paused), `ALREADY_IN_QUEUE` (409, you have an active booking here; the body carries its
  * `bookingId`), `PARTY_TOO_LARGE` (422, over the event's `maxGroupSize`), `BOOKING_NOT_FOUND` (404, no such booking,
- * or not yours). Rate limits answer 429 `RATE_LIMITED`.
+ * or not yours), `BOOKING_NOT_ACTIVE` (409, leaving a booking that is already served, left or ended). Rate limits
+ * answer 429 `RATE_LIMITED`.
  */
 export const BookingErrorCodeSchema = z.enum([
   "EVENT_NOT_FOUND",
@@ -75,5 +81,6 @@ export const BookingErrorCodeSchema = z.enum([
   "ALREADY_IN_QUEUE",
   "PARTY_TOO_LARGE",
   "BOOKING_NOT_FOUND",
+  "BOOKING_NOT_ACTIVE",
 ]);
 export type BookingErrorCode = z.infer<typeof BookingErrorCodeSchema>;

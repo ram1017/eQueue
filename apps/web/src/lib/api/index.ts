@@ -31,7 +31,7 @@ import { cache } from "react";
 import { ApiRequestError, JoinRefused } from "./errors";
 import { buildMockData } from "./mocks/data";
 import { selectDiscover, selectEvents } from "./mocks/queries";
-import { leaveMockQueue, mockPublicEvents, visitorBookings } from "./mocks/visitor-store";
+import { mockPublicEvents, visitorBookings } from "./mocks/visitor-store";
 import { serverGet, serverSend } from "./server";
 
 /**
@@ -94,11 +94,11 @@ async function nullWhenMissing<T>(read: () => Promise<T>): Promise<T | null> {
 }
 
 /**
- * `POST /bookings/:id/leave`. Gives the place up; the booking moves to history as "Left".
- * TODO(F6): still the mock, so leaving a real booking fails until the endpoint exists.
+ * `POST /bookings/:id/leave`. Gives the place up; the booking moves to history as "Left". Server actions only (it
+ * sends the session cookie). Throws `ApiRequestError` when refused: 404 not yours, 409 already ended.
  */
-export async function leaveBooking(bookingId: string): Promise<void> {
-  if (!leaveMockQueue(await getRequestTime(), bookingId)) throw new Error("No active booking to leave");
+export async function leaveBooking(bookingId: string): Promise<BookingSummary> {
+  return BookingSummarySchema.parse(await serverSend("POST", `/bookings/${encodeURIComponent(bookingId)}/leave`));
 }
 
 /** `GET /events/by-code/:code`: the event page. `null` for unknown codes (and drafts). */
