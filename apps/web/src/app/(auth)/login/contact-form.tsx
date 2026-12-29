@@ -2,36 +2,35 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
+import { parseEmail } from "@equeue/domain";
 import { Button } from "@/components/ui/button";
 import { sendOtp } from "@/lib/api/browser";
 import { ApiRequestError } from "@/lib/api/errors";
-import { contactHint, contactParam, parseContact } from "@/lib/auth/contact";
 import { authErrorMessage } from "@/lib/auth/messages";
 import { currentNextPath, withNext } from "@/lib/auth/next-path";
 
-/** One field: a mobile number gets an SMS, an email address gets an email (an @ decides). */
+/** One field: the email address the code is sent to. */
 export function ContactForm() {
   const router = useRouter();
   const [input, setInput] = useState("");
   const [touched, setTouched] = useState(false);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const contact = parseContact(input);
+  const email = parseEmail(input);
 
   // Next keeps this screen alive (hidden) after it navigates to the code screen. Reset the button when it is hidden,
   // so coming back (Back, or "use a different number") shows a working button, not one still spinning.
   useEffect(() => () => setSending(false), []);
-  const showError = touched && input.trim().length > 0 && !contact;
+  const showError = touched && input.trim().length > 0 && !email;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setTouched(true);
-    if (!contact) return;
-    const param = contactParam(contact);
+    if (!email) return;
     setSending(true);
     setFailure(null);
     try {
-      await sendOtp(param);
+      await sendOtp(email);
     } catch (error) {
       // A code sent less than 30 s ago is still valid: carry on to the code screen.
       if (!(error instanceof ApiRequestError && error.code === "RESEND_TOO_SOON")) {
@@ -40,7 +39,7 @@ export function ContactForm() {
         return;
       }
     }
-    router.push(withNext(`/verify?contact=${encodeURIComponent(param)}`, currentNextPath()));
+    router.push(withNext(`/verify?email=${encodeURIComponent(email)}`, currentNextPath()));
   }
 
   return (
@@ -51,23 +50,16 @@ export function ContactForm() {
             focus-within:border-lime focus-within:ring-4 focus-within:ring-lime/15 motion-reduce:transition-none
             ${showError ? "border-alert/70" : "border-line"}`}
         >
-          {contact?.channel === "phone" && (
-            <>
-              <span className="font-mono text-muted">+91</span>
-              <span aria-hidden className="h-6 w-px bg-line" />
-            </>
-          )}
           <input
-            id="contact"
-            name="contact"
-            type="text"
-            // The email keyboard has both @ and a number row, so either kind can be typed without switching.
+            id="email"
+            name="email"
+            type="email"
             inputMode="email"
-            autoComplete="username"
+            autoComplete="email"
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
-            placeholder="Mobile number or email"
+            placeholder="you@example.com"
             autoFocus
             value={input}
             onChange={(e) => {
@@ -76,13 +68,13 @@ export function ContactForm() {
             }}
             onBlur={() => setTouched(true)}
             aria-invalid={showError || undefined}
-            aria-describedby={showError ? "contact-error" : undefined}
+            aria-describedby={showError ? "email-error" : undefined}
             className="w-full bg-transparent text-lg outline-none placeholder:text-base placeholder:text-muted/50"
           />
         </div>
         {showError && (
-          <p id="contact-error" role="alert" className="mt-2 text-sm text-alert">
-            {contactHint(input)}
+          <p id="email-error" role="alert" className="mt-2 text-sm text-alert">
+            Enter a valid email address.
           </p>
         )}
         {failure && (
@@ -91,8 +83,8 @@ export function ContactForm() {
           </p>
         )}
       </div>
-      <Button type="submit" wide loading={sending} disabled={!contact}>
-        {contact?.channel === "email" ? "Send code" : "Send OTP"}
+      <Button type="submit" wide loading={sending} disabled={!email}>
+        Send code
       </Button>
     </form>
   );

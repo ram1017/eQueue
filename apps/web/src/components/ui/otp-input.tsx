@@ -12,7 +12,7 @@ type Props = {
 };
 
 /**
- * One real input (keeps paste, SMS autofill and screen readers working)
+ * One real input (keeps paste, one-time-code autofill and screen readers working)
  * drawn as separate boxes on top.
  */
 export function OtpInput({ value, onChange, length = 6, invalid, label, autoFocus }: Props) {

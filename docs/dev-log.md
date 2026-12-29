@@ -6,6 +6,53 @@ Entry template: **Built** · **New ideas** · **Challenges and fixes** · **Deci
 
 ---
 
+## 2026-12-28 · Hardening: email-only sign-in, reconcile job, 10K load test, alarms; mocks and build files gone
+
+### Built
+- **SMS removed.** Sign-in is by email only (`POST /auth/otp/send {email}`), with no phone path left in contracts, API, web or domain. The profile's separate "alert email" stays, as you chose. The `users.phone` column stays too (no migration), so old phone-only rows still exist until a later cleanup.
+- **Mock data deleted** (`apps/web/src/lib/api/mocks`). Tests that used it build their own fixtures (`apps/web/src/test/fixtures.ts`).
+- **Build files out of git.** `tsconfig.build.tsbuildinfo` (in `apps/api` and `apps/worker`) is a cache TypeScript writes on every build to remember what it already compiled. It was committed, so every build showed it as "modified" in git, even when no code changed. It's now ignored (`*.tsbuildinfo` in `.gitignore`) and removed from git. The files stay on disk and builds work exactly as before.
+- **Reconcile job** (`apps/worker/src/handlers/reconcile.ts`), every minute. It repairs any gap between Redis (the live line) and Postgres (the record):
+  - Redis lost an event's line → saved bookings go back in line in their original order.
+  - A "save this booking" job got lost → the booking is saved from Redis.
+  - A "status changed" job got lost → Postgres takes the status Redis already has.
+  - A closed event still has active bookings → they end as `left`.
+  - Locally it runs on a timer inside the worker. On AWS an EventBridge schedule will call `lambda.reconcileHandler` (set up with the deploy).
+- **Joins right after a Redis loss** go behind everyone saved: the API raises the place counter from Postgres first (test first, as the rules say).
+- **Load test** (`infra/load/`): 10,000 people join one event in 60 s, every 5th keeps the tracker open, and the host presses Next every 2 s. It uses k6 in Docker. Results and findings are in `infra/load/README.md`.
+- **Fixed:** joins from server actions now pass the visitor's IP to the API. Before, every visitor shared the web server's per-network limit of 300 joins a minute.
+- **Monitoring plan** (`docs/operations.md`): the alarms to create at deploy, what each means, and what to check first. The worker logs JSON on Lambda, so the alarms can read the reconcile report.
+- **Scaling notes** (`docs/scaling.md`): what to change as eQueue grows, and the signal for each (geo index, more API instances, Redis cluster…).
+
+### New ideas
+- **Reconcile:** a job that compares two copies of the same data and fixes the one that is behind. Here Redis is ahead (it decides first), so Postgres usually catches up to Redis. Only when Redis has lost something does data flow the other way.
+- **Grace period:** a status change younger than 2 minutes may still have its job on the way, so the reconcile job leaves it alone. `statusAt` on each Redis booking record tells it how old a change is.
+- **Lock (`SET key value NX EX 300`):** "set only if it doesn't exist, expire in 5 minutes". The first run gets the lock and others skip. If a run crashes, the lock expires by itself.
+- **Load test:** many fake users hitting the app at once, to find what breaks before real users do. **k6** is the tool, and **p95** means "95% of requests were faster than this".
+- **O(N²):** each new person's request does work proportional to the line in front of them, so the total grows with the square of the crowd.
+
+### Challenges and fixes
+- **The 10,000 rush fails on one API process.** About 45 joins a second get through, against the 170 asked for. p95 reaches 44 s and 31% of joins time out. Two causes:
+  - **Each join reads everyone in front.** Each join and tracker read adds up everyone's party size in front of the person (`liveState`). The CPU profile shows that read as the biggest single cost, and it grows with the line.
+  - **One Node process uses one CPU core,** about 170 requests a second at most.
+  - **What held:** nothing was lost or duplicated, the dead-letter queue stayed empty, and all trackers stayed connected.
+  - **Not fixed yet:** the fix changes the queue's read path, so it waits for your go (see "Decisions to review").
+- **`head` closing a pipe stopped the run script** (`pipefail`). Fixed with `|| true` on that one line.
+- **Reconcile must not put a served person back in line.** Between "Redis ended the booking" and "Redis marked the booking record", the booking briefly looks active but is missing from the line. The job therefore restores only bookings Redis has no record of at all.
+
+### Decisions to review
+- **Constant-time "people ahead"** (load-test finding 1): exact for the first 50 parties, an average party size further back. It only affects the wait estimate, and the place number stays exact. It changes the queue scripts, so it needs your OK.
+- **Two or more API instances** in production for rushes above ~150 joins a second.
+
+### Your next steps
+- Add to `.env.example` (I'm not allowed to edit it), under the worker:
+  `REDIS_URL` is already there for the API; the worker reads the same one. New: `RECONCILE_INTERVAL_SEC=60`.
+- Restart `pnpm dev`: the worker now connects to Redis and runs reconcile every minute (one log line each time).
+- Decide on the "people ahead" fix, then re-run `infra/load/run.sh`.
+- Commit, in separate commits (I can propose the messages).
+
+---
+
 ## 2026-12-28 · F7: search, suggestions, profile numbers; old API process that never exited
 
 ### Built

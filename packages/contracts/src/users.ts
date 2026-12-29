@@ -9,13 +9,13 @@ export const UserNameSchema = z.string().trim().min(1, "Enter your name").max(US
 /** `GET /me` */
 export const MeSchema = z.object({
   id: IdSchema,
-  /** `null` until the person types a name: the first sign-in only knows the phone or email. The web then asks for it. */
+  /** `null` until the person types a name: the first sign-in only knows the email. The web then asks for it. */
   name: UserNameSchema.nullable(),
-  /** True once the person has proved they own their phone or email with a code. */
+  /** True once the person has proved they own their email with a code. */
   verified: z.boolean(),
   /**
    * Where alerts ("the queue you asked about is open") are emailed: the one set with `PUT /me/notify-email`, else the
-   * sign-in email. `null` for a phone account that has not given one yet.
+   * sign-in email. `null` only for an old phone account (sign-in by phone was removed) that has not set one.
    */
   notifyEmail: z.email().nullable(),
 });

@@ -1,11 +1,12 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
-import type { INestApplicationContext } from '@nestjs/common';
+import { ConsoleLogger, type INestApplicationContext } from '@nestjs/common';
 import { AppModule } from './app.module.js';
 import { BookingStatusHandler } from './handlers/booking-status.js';
 import { EventClosedHandler } from './handlers/event-closed.js';
 import { NotifyQueueOpenHandler } from './handlers/notify-queue-open.js';
 import { PersistBookingHandler } from './handlers/persist-booking.js';
+import { ReconcileJob, type ReconcileReport } from './handlers/reconcile.js';
 
 /** The part of Lambda's SQS event the worker reads (written out here instead of adding @types/aws-lambda). */
 export interface SqsEvent {
@@ -21,7 +22,8 @@ export interface SqsBatchResponse {
 let context: Promise<INestApplicationContext> | undefined;
 
 function app(): Promise<INestApplicationContext> {
-  context ??= NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn', 'log'] });
+  // JSON lines, so CloudWatch can read fields (the reconcile report, docs/operations.md) without parsing text.
+  context ??= NestFactory.createApplicationContext(AppModule, { logger: new ConsoleLogger({ json: true, logLevels: ['error', 'warn', 'log'] }) });
   return context;
 }
 
@@ -45,6 +47,14 @@ export async function eventClosedHandler(event: SqsEvent): Promise<SqsBatchRespo
 /** Lambda entry for the `notify-queue-open` queue (handler `lambda.notifyQueueOpenHandler`; allow a long timeout). */
 export async function notifyQueueOpenHandler(event: SqsEvent): Promise<SqsBatchResponse> {
   return toBatchResponse(await (await app()).get(NotifyQueueOpenHandler).handle(recordsOf(event)));
+}
+
+/**
+ * Lambda entry for the reconcile job (handler `lambda.reconcileHandler`), run by an EventBridge schedule every minute.
+ * Not an SQS trigger: a thrown error marks the run failed, and the next one tries again.
+ */
+export async function reconcileHandler(): Promise<ReconcileReport> {
+  return (await app()).get(ReconcileJob).run();
 }
 
 export function toBatchResponse(result: { failedIds: string[] }): SqsBatchResponse {

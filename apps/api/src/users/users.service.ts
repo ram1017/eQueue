@@ -1,6 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Me, MeStats } from '@equeue/contracts';
-import type { Contact } from '@equeue/domain';
 import { and, bookings, type DbHandle, eq, events, ne, sql, type User, users } from '@equeue/db';
 import { DB_HANDLE } from '../database/database.module.js';
 
@@ -36,15 +35,14 @@ export class UsersService {
   }
 
   /**
-   * The user with this phone or email, created on their first sign-in, marked verified. One statement, so two
-   * sign-ins of a new contact at the same moment cannot create two users (phone and email are each UNIQUE).
+   * The user with this email, created on their first sign-in, marked verified. One statement, so two sign-ins of a
+   * new address at the same moment cannot create two users (email is UNIQUE).
    */
-  async upsertVerified(contact: Contact): Promise<User> {
-    const column = contact.channel === 'email' ? users.email : users.phone;
+  async upsertVerified(email: string): Promise<User> {
     const [user] = await this.handle.db
       .insert(users)
-      .values({ [contact.channel]: contact.address, verifiedAt: sql`now()` })
-      .onConflictDoUpdate({ target: column, set: { verifiedAt: sql`now()` } })
+      .values({ email, verifiedAt: sql`now()` })
+      .onConflictDoUpdate({ target: users.email, set: { verifiedAt: sql`now()` } })
       .returning();
     if (!user) throw new Error('Upsert returned no row');
     return user;

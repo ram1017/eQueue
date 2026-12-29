@@ -10,7 +10,7 @@ Hosts create an event and get a short code. Customers verify their phone or emai
 5. Host console: call next, serve, skip, pause, close.
 
 ### Rules for fairness
-- A verified phone or email is the identity (each its own account): 6-digit code, valid 5 minutes, 5 tries, resend after 30 seconds. Phones get an SMS, emails are sent with [Resend](https://resend.com).
+- A verified email is the identity: 6-digit code, valid 5 minutes, 5 tries, resend after 30 seconds, sent with [Resend](https://resend.com). (Sign-in by SMS was removed: no SMS route in India for now.)
 - One booking per person per event (a person can queue in any number of events), group size capped per event (default 5).
 - Rate limits on OTP, code lookup and booking, per account and per IP; all numbers in `packages/domain/src/rate-limits.ts`.
 
@@ -88,4 +88,4 @@ Build plan: foundation and OTP login, then events and booking, then live queue a
 Later: Expo app, WhatsApp and push alerts, time-window slots, AI wait-time and no-show prediction, multi-counter queues, analytics.
 
 ## Open items
-SMS provider for OTP, Redis hosting, how `packages/tokens` feeds the mobile app, production regions.
+Redis hosting, how `packages/tokens` feeds the mobile app, production regions.

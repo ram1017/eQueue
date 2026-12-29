@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { type BookingLifecycleStatus, type EventLifecycleStatus, isActiveBooking, nextPace } from '@equeue/domain';
 import { RedisService } from '../redis/redis.service.js';
-import { queueKeys } from './queue-keys.js';
+import { FINISHED_BOOKING_TTL_SECONDS, queueKeys, RAISE_SEQ_SCRIPT } from './queue-keys.js';
 
 /**
  * Joins the line in ONE atomic step, so two people joining at the same moment can never both win the same place or
@@ -173,9 +173,6 @@ export interface LiveState {
   waiting: WaitingParty[];
 }
 
-/** A finished booking's Redis record stays this long; then Postgres (already updated by the worker) answers. */
-const FINISHED_BOOKING_TTL_SECONDS = 24 * 60 * 60;
-
 /** The live queue in Redis. Postgres is the record; position is always the Redis rank and is never stored. */
 @Injectable()
 export class QueueService {
@@ -184,11 +181,21 @@ export class QueueService {
   /**
    * Puts the event's status (and the host's minutes per person, as the first pace) in `stats:{eventId}` if Redis does
    * not have them yet: a new event, or Redis lost its data. Never overwrites: status changes write it themselves.
+   * Answers `true` when the status was missing, so a caller about to join can first raise the counter (`raiseSeq`).
    */
-  async ensureStatus(eventId: string, status: EventLifecycleStatus, minPerPerson: number | null): Promise<void> {
+  async ensureStatus(eventId: string, status: EventLifecycleStatus, minPerPerson: number | null): Promise<boolean> {
     const pipeline = this.redis.client.pipeline().hsetnx(queueKeys.stats(eventId), 'status', status);
     if (minPerPerson !== null) pipeline.hsetnx(queueKeys.stats(eventId), 'avg_min', String(minPerPerson));
-    await pipeline.exec();
+    const results = await pipeline.exec();
+    return results?.[0]?.[1] === 1;
+  }
+
+  /**
+   * Never lets the place counter `seq:{eventId}` fall below `floor`, the highest seq Postgres has saved. After Redis
+   * lost an event the counter would start again at 1 and new joins would go ahead of people already in line.
+   */
+  async raiseSeq(eventId: string, floor: number): Promise<void> {
+    if (floor > 0) await this.redis.client.eval(RAISE_SEQ_SCRIPT, 1, queueKeys.seq(eventId), String(floor));
   }
 
   /** A status change the host made (Postgres already has it). */
@@ -331,12 +338,16 @@ export class QueueService {
     });
   }
 
-  /** Bookings' new status in their Redis records. Finished ones expire after a day (Postgres has them by then). */
+  /**
+   * Bookings' new status in their Redis records, with when it changed (`statusAt`, epoch ms: the reconcile job uses it
+   * to tell a lost status job from one still on its way). Finished ones expire after a day (Postgres has them by then).
+   */
   async markBookings(bookingIds: string[], status: BookingLifecycleStatus): Promise<void> {
     if (!bookingIds.length) return;
     const pipeline = this.redis.client.pipeline();
+    const statusAt = String(Date.now());
     for (const id of bookingIds) {
-      pipeline.hset(queueKeys.booking(id), 'status', status);
+      pipeline.hset(queueKeys.booking(id), 'status', status, 'statusAt', statusAt);
       if (!isActiveBooking(status)) pipeline.expire(queueKeys.booking(id), FINISHED_BOOKING_TTL_SECONDS);
     }
     await pipeline.exec();

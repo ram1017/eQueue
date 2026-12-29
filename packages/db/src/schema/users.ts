@@ -3,22 +3,22 @@ import { check, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { userRole } from "./enums.js";
 
 /**
- * A person signs in with a phone or an email; each is its own account (no linking yet), so a row has one or the
- * other. Both are UNIQUE: two sign-ins with the same new contact cannot create two users.
+ * A person signs in with an email (UNIQUE: two sign-ins with the same new address cannot create two users). Sign-in by
+ * phone was removed on 2026-12-28; `phone` stays for old phone-only rows until a later migration drops it.
  */
 export const users = pgTable(
   "users",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    /** Null until the person types a name: the first OTP sign-in only knows the phone or email. */
+    /** Null until the person types a name: the first OTP sign-in only knows the email. */
     name: text("name"),
-    /** E.164 (`+919876543210`), normalised by the API (`parseContact`). Null for an email account. */
+    /** Old phone-only accounts only (E.164). Nothing writes it any more. */
     phone: text("phone").unique(),
-    /** Lower-cased by the API (`parseContact`). Null for a phone account. */
+    /** Lower-cased by the API. Null only for an old phone-only account. */
     email: text("email").unique(),
     /**
      * Where alerts are emailed, given by the person (`PUT /me/notify-email`); lower case. Null: alerts go to `email`,
-     * or nowhere for a phone account. Not a sign-in contact, so not unique.
+     * or nowhere for an old phone-only account. Not a sign-in contact, so not unique.
      */
     notifyEmail: text("notify_email"),
     verifiedAt: timestamp("verified_at", { withTimezone: true }),

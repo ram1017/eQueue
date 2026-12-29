@@ -1,4 +1,5 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { lastForwardedFor } from "./client-ip";
 import { networkError, toApiError } from "./errors";
 
 /** Where server components reach the API directly (not through the /api rewrite). */
@@ -22,6 +23,8 @@ export function serverSend(method: "POST" | "PUT" | "DELETE", path: string, body
 
 async function call(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<unknown> {
   const cookieHeader = (await cookies()).toString();
+  // The visitor's IP, for the API's per-network rate limits (the same rule as the /api proxy in src/proxy.ts).
+  const clientIp = lastForwardedFor((await headers()).get("x-forwarded-for"));
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, {
@@ -29,6 +32,7 @@ async function call(method: "GET" | "POST" | "PUT" | "DELETE", path: string, bod
       headers: {
         accept: "application/json",
         cookie: cookieHeader,
+        ...(clientIp && { "x-forwarded-for": clientIp }),
         ...(body !== undefined && { "content-type": "application/json" }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),

@@ -1,6 +1,6 @@
 "use client";
 
-import { type ContactChannel, OTP_LENGTH, OTP_RESEND_SECONDS } from "@equeue/domain";
+import { OTP_LENGTH, OTP_RESEND_SECONDS } from "@equeue/domain";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -10,8 +10,8 @@ import { authErrorMessage } from "@/lib/auth/messages";
 import { withNext } from "@/lib/auth/next-path";
 import { useCountdown } from "@/lib/hooks/use-countdown";
 
-/** `contact` is what `/verify?contact=` carried: the 10 digits or the email, sent back to the API as is. */
-export function OtpForm({ contact, channel, next }: { contact: string; channel: ContactChannel; next: string }) {
+/** `email` is what `/verify?email=` carried, already checked and lower-cased. */
+export function OtpForm({ email, next }: { email: string; next: string }) {
   const [code, setCode] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [resending, setResending] = useState(false);
@@ -25,7 +25,7 @@ export function OtpForm({ contact, channel, next }: { contact: string; channel: 
     setVerifying(true);
     setFailure(null);
     try {
-      const me = await verifyOtp(contact, code);
+      const me = await verifyOtp(email, code);
       // First sign-in: ask for a name before anything else. A full page load (not router.replace): the new session
       // cookie then applies to every screen, and no screen kept alive from before sign-in survives. A client
       // navigation here could hang on phones and leave the spinner running. `replace`: Back skips the code screen.
@@ -42,7 +42,7 @@ export function OtpForm({ contact, channel, next }: { contact: string; channel: 
     setFailure(null);
     setCode("");
     try {
-      await sendOtp(contact);
+      await sendOtp(email);
       restart();
     } catch (error) {
       setFailure(authErrorMessage(error));
@@ -87,7 +87,7 @@ export function OtpForm({ contact, channel, next }: { contact: string; channel: 
         )}
         <span aria-hidden>·</span>
         <Link href={withNext("/login", next)} className="min-h-11 content-center hover:text-text">
-          {channel === "email" ? "Change email" : "Change number"}
+          Change email
         </Link>
       </p>
 

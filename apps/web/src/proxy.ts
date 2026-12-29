@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { lastForwardedFor } from "@/lib/api/client-ip";
 
 /** The API's session cookie: `__Host-sid` in production (Secure), `sid` locally. */
 const SESSION_COOKIES = ["__Host-sid", "sid"];
@@ -40,14 +41,9 @@ export function forwardClientIp(request: NextRequest) {
   return NextResponse.next({ request: { headers } });
 }
 
-/** "203.0.113.9, 10.0.0.1" -> "10.0.0.1"; null when there is none. */
 /** `/_next/...` or anything ending in an extension (`/favicon.ico`, `/next.svg`). App routes have no dots. */
 export function isFile(pathname: string): boolean {
   return pathname.startsWith("/_next/") || /\.\w+$/.test(pathname);
-}
-
-export function lastForwardedFor(value: string | null): string | null {
-  return value?.split(",").at(-1)?.trim() || null;
 }
 
 // Only spares the proxy work on Next's files; `isFile` above is what actually lets them through.

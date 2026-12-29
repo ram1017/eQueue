@@ -195,6 +195,19 @@ describe('live: start, next and the tracker stream (e2e)', () => {
     expect((await hostAction(event.id, 'next').expect(409)).body.code).toBe('QUEUE_EMPTY');
   });
 
+  it('after Redis lost an event, a new join still goes behind everyone already saved', async () => {
+    const event = await openEvent();
+    const [a, b] = [await testUsers.signedIn('Saved A'), await testUsers.signedIn('Saved B')];
+    await app.get<DbHandle>(DB_HANDLE).db.insert(bookings).values(
+      [a, b].map((person, i) => ({ eventId: event.id, userId: person.id, seq: 41 + i, partySize: 1, status: 'waiting' as const })),
+    );
+    const redis = app.get(RedisService).client;
+    await redis.del(queueKeys.stats(event.id), queueKeys.seq(event.id));
+
+    const c = await joined(event.code);
+    expect(await redis.hget(queueKeys.booking(c.booking.id), 'seq')).toBe('43');
+  });
+
   it('shows the live numbers under Upcoming, and a finished booking only under Past', async () => {
     const event = await openEvent();
     const a = await joined(event.code);

@@ -12,7 +12,7 @@ export function currentNextPath(): string {
   return safeNextPath(new URLSearchParams(window.location.search).get("next"));
 }
 
-/** `/verify?phone=…&next=…` and friends: keeps `next` along the sign-in steps. */
+/** `/verify?email=…&next=…` and friends: keeps `next` along the sign-in steps. */
 export function withNext(path: string, next: string): string {
   if (next === "/") return path;
   return `${path}${path.includes("?") ? "&" : "?"}next=${encodeURIComponent(next)}`;

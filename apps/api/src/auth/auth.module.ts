@@ -10,10 +10,9 @@ import { ConsoleEmailSender, EmailSender, ResendEmailSender } from './email.send
 import { OtpService } from './otp.service.js';
 import { SessionAuth } from './session-auth.provider.js';
 import { PostgresSessionStore } from './session.store.js';
-import { ConsoleSmsProvider, SmsProvider } from './sms.provider.js';
 
 /**
- * OTP sign-in by phone (SMS) or email with server sessions in Postgres. Importing `AuthenticationModule` adds a global guard: every
+ * OTP sign-in by email with server sessions in Postgres. Importing `AuthenticationModule` adds a global guard: every
  * route needs a session unless it is marked `@Public()`.
  */
 @Module({
@@ -22,7 +21,7 @@ import { ConsoleSmsProvider, SmsProvider } from './sms.provider.js';
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>) => ({
         session: {
-          // Signing in costs an SMS or email, so sessions last: 30 days at most, ended after 14 days without a visit.
+          // Signing in costs an email, so sessions last: 30 days at most, ended after 14 days without a visit.
           absoluteTtl: '30d',
           idleTtl: '14d',
           // Production: `__Host-sid`, Secure. Locally: plain `sid`, so phones on the LAN (http://192.168…) work too.
@@ -41,7 +40,6 @@ import { ConsoleSmsProvider, SmsProvider } from './sms.provider.js';
     PostgresSessionStore,
     SessionAuth,
     OtpService,
-    { provide: SmsProvider, useClass: ConsoleSmsProvider },
     {
       // Resend when a key is configured (always in production: env validation requires it), else the console.
       provide: EmailSender,

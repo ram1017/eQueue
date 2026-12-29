@@ -13,7 +13,10 @@ export class TestUsers {
 
   constructor(private readonly app: INestApplication) {}
 
-  /** A new user (an email account, or a phone account with `by: 'phone'`) and the `Cookie` header that signs them in. */
+  /**
+   * A new user and the `Cookie` header that signs them in. `by: 'phone'` makes an old phone-only account (sign-in by
+   * phone was removed; such rows may still exist), which has no email to send alerts to.
+   */
   async signedIn(name = 'Test Host', by: 'email' | 'phone' = 'email'): Promise<{ id: string; cookie: string }> {
     const db = this.app.get<DbHandle>(DB_HANDLE).db;
     const contact =

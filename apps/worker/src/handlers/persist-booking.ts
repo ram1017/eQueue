@@ -53,7 +53,8 @@ export class PersistBookingHandler {
     return { failedIds };
   }
 
-  private async save(jobs: PersistBookingJob[]): Promise<void> {
+  /** Saves the bookings in one transaction. Also used by the reconcile job for a join whose job was lost. */
+  async save(jobs: PersistBookingJob[]): Promise<void> {
     const rows: NewBooking[] = jobs.map((job) => ({
       id: job.bookingId,
       eventId: job.eventId,

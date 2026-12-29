@@ -1,7 +1,7 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import type { BookingEvent, BookingSummary, BookingTab } from '@equeue/contracts';
-import { and, asc, type Booking, bookings, type DbHandle, desc, eq, type Event, events, inArray } from '@equeue/db';
+import { and, asc, type Booking, bookings, type DbHandle, desc, eq, type Event, events, inArray, max } from '@equeue/db';
 import {
   BOOKING_STATUSES,
   type BookingLifecycleStatus,
@@ -51,7 +51,10 @@ export class BookingsService {
     const event = isEventCode(code) ? await this.eventCache.byCode(code) : null;
     if (!event) throw apiError(HttpStatus.NOT_FOUND, 'EVENT_NOT_FOUND', 'No event has this code.');
 
-    await this.queue.ensureStatus(event.id, event.status, event.minPerPerson);
+    if (await this.queue.ensureStatus(event.id, event.status, event.minPerPerson)) {
+      // Redis had nothing for this event (new, or its data was lost): new joins go behind everyone already saved.
+      await this.queue.raiseSeq(event.id, await this.savedMaxSeq(event.id));
+    }
     const now = Date.now();
     const bookingId = uuidv7(now, randomBytes(10));
     const joinedAt = new Date(now).toISOString();
@@ -150,6 +153,12 @@ export class BookingsService {
   }
 
   /** The booking as the contract, with its live numbers while it is active. */
+  /** The highest place in line Postgres has saved for the event (0 when none). */
+  private async savedMaxSeq(eventId: string): Promise<number> {
+    const [row] = await this.handle.db.select({ seq: max(bookings.seq) }).from(bookings).where(eq(bookings.eventId, eventId));
+    return row?.seq ?? 0;
+  }
+
   async summarize(record: BookingRecord, event: Event | PublicEvent): Promise<BookingSummary> {
     const state = isActiveBooking(record.status) ? await this.queue.liveState(record.eventId, { userId: record.userId }) : null;
     return toBookingSummary(record, event, state, Date.now());

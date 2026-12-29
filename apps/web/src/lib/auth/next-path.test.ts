@@ -21,9 +21,9 @@ describe("withNext", () => {
     expect(withNext("/welcome", "/queue/abc")).toBe("/welcome?next=%2Fqueue%2Fabc");
   });
   it("joins an existing query", () => {
-    expect(withNext("/verify?phone=9876543210", "/e/ABC123")).toBe("/verify?phone=9876543210&next=%2Fe%2FABC123");
+    expect(withNext("/verify?email=asha%40example.com", "/e/ABC123")).toBe("/verify?email=asha%40example.com&next=%2Fe%2FABC123");
   });
   it("leaves the path alone when next is home", () => {
-    expect(withNext("/verify?phone=9876543210", "/")).toBe("/verify?phone=9876543210");
+    expect(withNext("/verify?email=asha%40example.com", "/")).toBe("/verify?email=asha%40example.com");
   });
 });

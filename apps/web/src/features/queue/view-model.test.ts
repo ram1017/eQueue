@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildMockData } from "@/lib/api/mocks/data";
+import { buildFixtures } from "@/test/fixtures";
 import { bookingToTracker, canLeaveQueue, leaveCopy, trackerBadge } from "./view-model";
 
 const NOW = Date.UTC(2026, 11, 14, 9, 37); // 15:07 in India
-const data = buildMockData(NOW);
+const data = buildFixtures(NOW);
 const byName = (name: string) => {
   const booking = data.bookings.find((b) => b.event.name === name);
   if (!booking) throw new Error(`fixture missing: ${name}`);

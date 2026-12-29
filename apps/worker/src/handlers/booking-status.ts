@@ -39,8 +39,11 @@ export class BookingStatusHandler {
     return { failedIds };
   }
 
-  /** `true` when the booking now has (or has moved past) the job's status; `false` to retry later. */
-  private async apply(job: BookingStatusJob): Promise<boolean> {
+  /**
+   * `true` when the booking now has (or has moved past) the job's status; `false` to retry later. Also used by the
+   * reconcile job for a status change whose job was lost.
+   */
+  async apply(job: BookingStatusJob): Promise<boolean> {
     const at = new Date(job.at);
     const from = BOOKING_STATUSES.filter((status) => canBecome(status, job.status));
     const updated = await this.dbHandle.db

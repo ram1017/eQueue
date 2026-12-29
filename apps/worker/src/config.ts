@@ -18,6 +18,10 @@ export const WorkerEnvSchema = z.object({
   EMAIL_FROM: z.string().min(3).default('eQueue <onboarding@resend.dev>'),
   /** The web app's address, for links in emails. */
   WEB_URL: z.url().default('http://localhost:3000'),
+  /** The live queue's Redis (the API's REDIS_URL), for the reconcile job. */
+  REDIS_URL: z.url({ protocol: /^rediss?$/ }).default('redis://localhost:6379'),
+  /** Local runner only: seconds between reconcile runs. On AWS an EventBridge schedule runs it instead. */
+  RECONCILE_INTERVAL_SEC: z.coerce.number().int().min(10).default(60),
 }).refine((env) => env.NODE_ENV !== 'production' || env.RESEND_API_KEY, {
   path: ['RESEND_API_KEY'],
   message: 'RESEND_API_KEY is required in production ("queue is open" emails)',

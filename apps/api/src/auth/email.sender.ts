@@ -1,11 +1,11 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { redactContact } from '@equeue/domain';
+import { redactEmail } from '@equeue/domain';
 import type { Env } from '../config/env.js';
 import { otpEmail } from './otp-email.js';
 
 /**
- * Sends a sign-in code by email. Like `SmsProvider`, code depends on this abstract class and `AuthModule` picks the
+ * Sends a sign-in code by email. Code depends on this abstract class and `AuthModule` picks the
  * implementation: Resend when RESEND_API_KEY is set, otherwise the console (development only).
  * Throws when the email was not accepted; the caller answers SEND_FAILED.
  */
@@ -26,7 +26,7 @@ export class ConsoleEmailSender extends EmailSender {
   }
 
   sendOtp(email: string, code: string): Promise<void> {
-    this.logger.warn(`[dev] sign-in code for ${redactContact({ channel: 'email', address: email })}: ${code}`);
+    this.logger.warn(`[dev] sign-in code for ${redactEmail(email)}: ${code}`);
     return Promise.resolve();
   }
 }

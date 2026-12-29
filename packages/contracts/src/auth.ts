@@ -1,25 +1,18 @@
-import { isValidContact, OTP_PATTERN } from "@equeue/domain";
+import { EMAIL_MAX_LENGTH, OTP_PATTERN } from "@equeue/domain";
 import { z } from "zod";
 
-/**
- * What the login form's one field sends: an Indian mobile number or an email address, as typed.
- * The API reads it with `parseContact` from @equeue/domain (an @ means email).
- */
-export const ContactSchema = z
+/** What the login form's one field sends: an email address. Stored trimmed and lower-cased (`parseEmail` in domain). */
+export const SignInEmailSchema = z
   .string()
-  .max(320)
-  .refine(isValidContact, "Enter a 10-digit mobile number or an email address");
+  .trim()
+  .toLowerCase()
+  .pipe(z.email("Enter your email address").max(EMAIL_MAX_LENGTH));
 
-export const ContactChannelSchema = z.enum(["phone", "email"]);
-export type ContactChannelName = z.infer<typeof ContactChannelSchema>;
-
-/** `POST /auth/otp/send` (public). Phones get an SMS, emails an email. */
-export const SendOtpRequestSchema = z.object({ contact: ContactSchema });
+/** `POST /auth/otp/send` (public). Emails a 6-digit code. */
+export const SendOtpRequestSchema = z.object({ email: SignInEmailSchema });
 export type SendOtpRequest = z.infer<typeof SendOtpRequestSchema>;
 
 export const SendOtpResponseSchema = z.object({
-  /** Where the code went, so the screen can say "check your messages" or "check your inbox". */
-  channel: ContactChannelSchema,
   /** Seconds until another code may be requested. */
   resendAfterSec: z.number().int().positive(),
   /** Seconds the code stays valid. */
@@ -29,7 +22,7 @@ export type SendOtpResponse = z.infer<typeof SendOtpResponseSchema>;
 
 /** `POST /auth/otp/verify` (public). Success sets the session cookie and answers with `Me`. */
 export const VerifyOtpRequestSchema = z.object({
-  contact: ContactSchema,
+  email: SignInEmailSchema,
   code: z.string().regex(OTP_PATTERN, "The code is 6 digits"),
 });
 export type VerifyOtpRequest = z.infer<typeof VerifyOtpRequestSchema>;
@@ -41,7 +34,7 @@ export const AuthErrorCodeSchema = z.enum([
   "OTP_INVALID",
   "OTP_EXPIRED",
   "OTP_TOO_MANY_TRIES",
-  /** The SMS or email could not be sent (replaces SMS_FAILED). */
+  /** The email could not be sent. */
   "SEND_FAILED",
 ]);
 export type AuthErrorCode = z.infer<typeof AuthErrorCodeSchema>;

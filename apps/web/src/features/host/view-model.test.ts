@@ -1,6 +1,6 @@
 import type { HostEvent } from "@equeue/contracts";
 import { describe, expect, it } from "vitest";
-import { fakeQueue } from "@/lib/api/mocks/store";
+import { fakeQueue } from "@/test/fixtures";
 import { hostPageView } from "./view-model";
 
 const NOW = Date.UTC(2026, 11, 14, 9, 37);

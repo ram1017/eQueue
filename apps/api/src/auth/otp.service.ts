@@ -8,16 +8,13 @@ import {
   OTP_SEND_LIMITS,
   OTP_TTL_SECONDS,
   OTP_VERIFY_LIMIT_PER_IP,
-  redactContact,
-  type Contact,
-  type ContactChannel,
+  redactEmail,
 } from '@equeue/domain';
 import { apiError } from '../common/api-error.js';
 import type { Env } from '../config/env.js';
 import { RateLimitService } from '../redis/rate-limit.service.js';
 import { RedisService } from '../redis/redis.service.js';
 import { EmailSender } from './email.sender.js';
-import { SmsProvider } from './sms.provider.js';
 
 /**
  * Counts one try and returns the stored hash, atomically, so two parallel guesses both count.
@@ -30,8 +27,8 @@ return { redis.call('HGET', KEYS[1], 'hash'), tries }
 `;
 
 /**
- * Sign-in codes for a phone (sent by SMS) or an email address (sent by email). One Redis hash per contact,
- * `otp:{channel}:{address}` = { hash, tries, sentAt }, gone after 5 minutes. Only an HMAC of the code is stored
+ * Sign-in codes, sent by email. One Redis hash per address, `otp:email:{address}` = { hash, tries, sentAt }, gone
+ * after 5 minutes. Only an HMAC of the code is stored
  * (keyed with AUTH_SECRET), so a Redis dump does not reveal codes.
  */
 @Injectable()
@@ -42,7 +39,6 @@ export class OtpService {
   constructor(
     @Inject(RedisService) private readonly redis: RedisService,
     @Inject(RateLimitService) private readonly limits: RateLimitService,
-    @Inject(SmsProvider) private readonly sms: SmsProvider,
     @Inject(EmailSender) private readonly email: EmailSender,
     @Inject(ConfigService) config: ConfigService<Env, true>,
   ) {
@@ -50,11 +46,8 @@ export class OtpService {
   }
 
   /** Creates and sends a new code, replacing any earlier one. */
-  async send(
-    contact: Contact,
-    ip: string,
-  ): Promise<{ channel: ContactChannel; resendAfterSec: number; expiresInSec: number }> {
-    const key = otpKey(contact);
+  async send(email: string, ip: string): Promise<{ resendAfterSec: number; expiresInSec: number }> {
+    const key = otpKey(email);
     // The resend gate comes first, so tapping "resend" early does not use up the hourly limit.
     const sentAt = Number(await this.redis.client.hget(key, 'sentAt'));
     const waited = (Date.now() - sentAt) / 1000;
@@ -63,37 +56,36 @@ export class OtpService {
         retryAfterSec: Math.ceil(OTP_RESEND_SECONDS - waited),
       });
     }
-    await this.limits.hit(`otp-send:${contact.channel}:${contact.address}`, OTP_SEND_LIMITS.perContact);
+    await this.limits.hit(`otp-send:email:${email}`, OTP_SEND_LIMITS.perEmail);
     await this.limits.hit(`otp-send:ip:${ip}`, OTP_SEND_LIMITS.perIp);
 
     const code = generateOtp(randomInt);
     await this.redis.client
       .multi()
       .del(key)
-      .hset(key, { hash: this.hash(contact, code), tries: 0, sentAt: Date.now() })
+      .hset(key, { hash: this.hash(email, code), tries: 0, sentAt: Date.now() })
       .expire(key, OTP_TTL_SECONDS)
       .exec();
 
     try {
-      if (contact.channel === 'email') await this.email.sendOtp(contact.address, code, OTP_TTL_SECONDS);
-      else await this.sms.sendOtp(contact.address, code);
+      await this.email.sendOtp(email, code, OTP_TTL_SECONDS);
     } catch (error) {
       // No usable code was delivered: drop it, so the person can ask again straight away.
       await this.redis.client.del(key);
       const reason = error instanceof Error ? error.message : 'unknown';
-      this.logger.error(`Code to ${redactContact(contact)} by ${contact.channel} failed: ${reason}`);
+      this.logger.error(`Code to ${redactEmail(email)} failed: ${reason}`);
       throw apiError(HttpStatus.SERVICE_UNAVAILABLE, 'SEND_FAILED', 'We could not send the code. Try again shortly.');
     }
-    return { channel: contact.channel, resendAfterSec: OTP_RESEND_SECONDS, expiresInSec: OTP_TTL_SECONDS };
+    return { resendAfterSec: OTP_RESEND_SECONDS, expiresInSec: OTP_TTL_SECONDS };
   }
 
   /**
    * Checks a code. Resolves when it is right, and the code is then used up (a second verify with it fails).
    * Throws OTP_EXPIRED, OTP_TOO_MANY_TRIES or OTP_INVALID (with `triesLeft`) otherwise.
    */
-  async verify(contact: Contact, code: string, ip: string): Promise<void> {
+  async verify(email: string, code: string, ip: string): Promise<void> {
     await this.limits.hit(`otp-verify:ip:${ip}`, OTP_VERIFY_LIMIT_PER_IP);
-    const key = otpKey(contact);
+    const key = otpKey(email);
     const taken = (await this.redis.client.eval(TAKE_TRY_SCRIPT, 1, key)) as [string, number] | null;
     if (!taken) throw expired();
 
@@ -101,7 +93,7 @@ export class OtpService {
     if (tries > OTP_MAX_TRIES) {
       throw apiError(HttpStatus.TOO_MANY_REQUESTS, 'OTP_TOO_MANY_TRIES', 'Too many wrong codes. Ask for a new one.');
     }
-    if (!sameHash(storedHash, this.hash(contact, code))) {
+    if (!sameHash(storedHash, this.hash(email, code))) {
       throw apiError(HttpStatus.UNAUTHORIZED, 'OTP_INVALID', 'That code is not right.', {
         triesLeft: OTP_MAX_TRIES - tries,
       });
@@ -110,13 +102,14 @@ export class OtpService {
     if ((await this.redis.client.del(key)) === 0) throw expired();
   }
 
-  private hash(contact: Contact, code: string): string {
-    return createHmac('sha256', this.secret).update(`${contact.channel}:${contact.address}:${code}`).digest('hex');
+  private hash(email: string, code: string): string {
+    return createHmac('sha256', this.secret).update(`email:${email}:${code}`).digest('hex');
   }
 }
 
-export function otpKey(contact: Contact): string {
-  return `otp:${contact.channel}:${contact.address}`;
+/** `email` is already trimmed and lower-cased (the contract does it). */
+export function otpKey(email: string): string {
+  return `otp:email:${email}`;
 }
 
 function expired() {

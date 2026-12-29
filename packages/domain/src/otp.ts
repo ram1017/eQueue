@@ -1,5 +1,5 @@
 /**
- * One-time codes for sign-in by phone (SMS) or email (README "Rules for fairness"). The API and the web forms use the same numbers.
+ * One-time codes for sign-in by email (README "Rules for fairness"). The API and the web forms use the same numbers.
  */
 export const OTP_LENGTH = 6;
 /** A code works for 5 minutes. */

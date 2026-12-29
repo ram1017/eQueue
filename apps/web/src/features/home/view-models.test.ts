@@ -1,12 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { buildMockData } from "@/lib/api/mocks/data";
-import { selectBookings, selectDiscover } from "@/lib/api/mocks/queries";
+import type { BookingSummary, BookingTab, DiscoverEvent } from "@equeue/contracts";
+import { buildFixtures } from "@/test/fixtures";
 import { bookingToTicket, discoverToCard, formatDistance, groupHostedEvents, hostEventToTicket } from "./view-models";
 
 const NOW = Date.UTC(2026, 11, 14, 9, 37); // 15:07 in India
-const data = buildMockData(NOW);
+const data = buildFixtures(NOW);
+
+const ACTIVE = new Set(["waiting", "called"]);
+const byStart = (a: BookingSummary, b: BookingSummary) => Date.parse(a.event.startsAt) - Date.parse(b.event.startsAt);
+/** The fixture bookings as `GET /me/bookings?tab=` orders them. */
+function selectBookings(tab: BookingTab): BookingSummary[] {
+  return tab === "upcoming"
+    ? data.bookings.filter((b) => ACTIVE.has(b.status)).sort(byStart)
+    : data.bookings.filter((b) => !ACTIVE.has(b.status)).sort((a, b) => byStart(b, a));
+}
 const find = (tab: "upcoming" | "past", name: string) => {
-  const booking = selectBookings(data, tab).find((b) => b.event.name === name);
+  const booking = selectBookings(tab).find((b) => b.event.name === name);
   if (!booking) throw new Error(`fixture missing: ${name}`);
   return booking;
 };
@@ -47,7 +56,7 @@ describe("bookingToTicket", () => {
   });
 
   it("past: outcome figure, caption and tone per status, no link", () => {
-    const [served, noShow] = selectBookings(data, "past").map((b) => bookingToTicket(b, { tab: "past", nowMs: NOW }));
+    const [served, noShow] = selectBookings("past").map((b) => bookingToTicket(b, { tab: "past", nowMs: NOW }));
     expect(served).toMatchObject({ figure: "✓", figureCaption: "served", badge: { label: "Served", tone: "ok" } });
     expect(noShow).toMatchObject({ figure: "–", figureCaption: "no-show", badge: { label: "No-show", tone: "alert" } });
     expect(served.href).toBeUndefined();
@@ -110,9 +119,9 @@ describe("groupHostedEvents", () => {
 });
 
 describe("discoverToCard", () => {
-  const named = (name: string) => selectDiscover(data).find((e) => e.name === name)!;
-  const cafe = named("Cafe table");
-  const yoga = named("Sunrise yoga");
+  const named = (name: string, reason: DiscoverEvent["reason"]): DiscoverEvent => ({ ...data.events.find((e) => e.name === name)!, reason });
+  const cafe = named("Cafe table", "trending");
+  const yoga = named("Sunrise yoga", "nearby");
 
   it("live event: queue size and wait, with a pulsing reason chip", () => {
     expect(discoverToCard(cafe, NOW)).toMatchObject({

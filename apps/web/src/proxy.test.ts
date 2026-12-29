@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
-import { lastForwardedFor, proxy } from "./proxy";
+import { lastForwardedFor } from "@/lib/api/client-ip";
+import { proxy } from "./proxy";
 
 describe("lastForwardedFor", () => {
   it.each([

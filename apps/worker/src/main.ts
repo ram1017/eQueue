@@ -9,9 +9,13 @@ import { BookingStatusHandler } from './handlers/booking-status.js';
 import { EventClosedHandler } from './handlers/event-closed.js';
 import { NotifyQueueOpenHandler } from './handlers/notify-queue-open.js';
 import { PersistBookingHandler } from './handlers/persist-booking.js';
+import { ReconcileJob } from './handlers/reconcile.js';
 import { pollOnce } from './sqs/poller.js';
 
-/** Local runner: reads every queue (ElasticMQ from infra/docker-compose.yml) until stopped, one loop per queue. */
+/**
+ * Local runner: reads every queue (ElasticMQ from infra/docker-compose.yml) until stopped, one loop per queue, and runs
+ * the reconcile job every RECONCILE_INTERVAL_SEC (on AWS an EventBridge schedule calls `lambda.reconcileHandler`).
+ */
 async function bootstrap() {
   const env = loadWorkerEnv();
   const app = await NestFactory.createApplicationContext(AppModule);
@@ -35,6 +39,11 @@ async function bootstrap() {
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
 
+  const reconcile = app.get(ReconcileJob);
+  const reconcileTimer = setInterval(() => {
+    reconcile.run().catch((error: Error) => logger.error(`Reconcile failed: ${error.message}`));
+  }, env.RECONCILE_INTERVAL_SEC * 1000);
+
   await Promise.all(
     queues.map(async ({ url, handler }) => {
       const handle = (records: QueueRecord[]) => handler.handle(records);
@@ -50,6 +59,7 @@ async function bootstrap() {
       }
     }),
   );
+  clearInterval(reconcileTimer);
   sqs.destroy();
   await app.close();
 }

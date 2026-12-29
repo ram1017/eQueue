@@ -1,6 +1,8 @@
 node_modules
 .next
 dist
+# TypeScript incremental build cache (rewritten on every build)
+*.tsbuildinfo
 .turbo
 .env
 .env.*

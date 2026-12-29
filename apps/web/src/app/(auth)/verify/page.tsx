@@ -1,14 +1,14 @@
+import { parseEmail } from "@equeue/domain";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { safeNextPath } from "@/lib/auth/next-path";
-import { contactDisplay, contactParam, parseContact } from "@/lib/auth/contact";
 import { OtpForm } from "./otp-form";
 
 export const metadata: Metadata = { title: "Verify" };
 
-// The static shell prerenders; the part that reads ?contact= streams in (cache components).
+// The static shell prerenders; the part that reads ?email= streams in (cache components).
 export default function VerifyPage({ searchParams }: PageProps<"/verify">) {
   return (
     <>
@@ -27,20 +27,19 @@ export default function VerifyPage({ searchParams }: PageProps<"/verify">) {
 }
 
 async function VerifyBody({ searchParams }: Pick<PageProps<"/verify">, "searchParams">) {
-  const { contact: raw, next } = await searchParams;
-  const contact = parseContact(typeof raw === "string" ? raw : "");
+  const { email: raw, next } = await searchParams;
+  const email = parseEmail(typeof raw === "string" ? raw : "");
   const nextPath = safeNextPath(typeof next === "string" ? next : null);
-  if (!contact) redirect("/login");
+  if (!email) redirect("/login");
 
   return (
     <>
       <p className="mt-1 break-words text-muted">
-        We sent a 6-digit code to <span className="font-mono text-text">{contactDisplay(contact)}</span>
+        {/* Shown whole, so the person can spot a typo before waiting for a code that will never arrive. */}
+        We sent a 6-digit code to <span className="font-mono text-text">{email}</span>
       </p>
-      {contact.channel === "email" && (
-        <p className="mt-1 text-sm text-muted">Check your inbox. It can take a minute; look in spam too.</p>
-      )}
-      <OtpForm contact={contactParam(contact)} channel={contact.channel} next={nextPath} />
+      <p className="mt-1 text-sm text-muted">Check your inbox. It can take a minute; look in spam too.</p>
+      <OtpForm email={email} next={nextPath} />
     </>
   );
 }

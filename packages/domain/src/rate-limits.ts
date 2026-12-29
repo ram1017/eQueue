@@ -1,7 +1,7 @@
 /**
  * Every abuse limit in one place, counted in Redis per fixed window (`RateLimitService`, keys `rl:{action}:{subject}`).
  * Per-IP limits are wide on purpose: a venue's Wi-Fi and Indian mobile carriers put hundreds of people behind one IP,
- * so the per-account limits do the real work (every account is a verified phone or email). Tune with real traffic.
+ * so the per-account limits do the real work (every account is a verified email). Tune with real traffic.
  */
 export interface RateLimitWindow {
   max: number;
@@ -9,12 +9,12 @@ export interface RateLimitWindow {
 }
 
 /**
- * Sending codes (`POST /auth/otp/send`). Each code costs an SMS or an email, so these also cap the bill and protect the
+ * Sending codes (`POST /auth/otp/send`). Each code costs an email, so these also cap the bill and protect the
  * sending domain's reputation.
  */
 export const OTP_SEND_LIMITS = {
-  /** Per phone number or email address. */
-  perContact: { max: 5, windowSeconds: 60 * 60 },
+  /** Per email address. */
+  perEmail: { max: 5, windowSeconds: 60 * 60 },
   perIp: { max: 20, windowSeconds: 60 * 60 },
 } as const satisfies Record<string, RateLimitWindow>;
 

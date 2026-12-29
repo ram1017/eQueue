@@ -423,10 +423,10 @@ const NODES = [
   { id: "redis", x: 770, y: 50, w: 210, h: 180, t: "Redis", s: ["ZSET queue:{eventId}", "HASH party · stats", "cache event:{code}", "PUB/SUB live:{eventId}", "otp · rl counters"] },
   { id: "sqs", x: 770, y: 290, w: 210, h: 100, t: "SQS", s: ["persist-booking · booking-status", "event-closed · notify", "+ DLQ"] },
   { id: "worker", x: 1040, y: 290, w: 140, h: 100, t: "Worker", s: ["NestJS standalone", "Lambda in prod"] },
-  { id: "sched", x: 1040, y: 70, w: 140, h: 86, t: "Scheduler", s: ["cron (EventBridge)", "reconcile · sweep"], dashed: true },
+  { id: "sched", x: 1040, y: 70, w: 140, h: 86, t: "Scheduler", s: ["cron (EventBridge)", "reconcile · 1 min"], dashed: true },
   { id: "pg", x: 770, y: 460, w: 210, h: 130, t: "Postgres", s: ["Neon · Drizzle", "users · events", "bookings · event_notify", "pooled URL at runtime"] },
-  { id: "sms", x: 330, y: 540, w: 310, h: 64, t: "SMS (TBD) · Email (Resend)", s: ["SmsProvider · EmailSender → Resend API"], dashed: true },
-  { id: "notify", x: 1040, y: 480, w: 140, h: 90, t: "Push / SMS", s: ["queue-open alerts", "channel TBD"], dashed: true },
+  { id: "sms", x: 330, y: 540, w: 310, h: 64, t: "Email (Resend)", s: ["EmailSender → Resend API"] },
+  { id: "notify", x: 1040, y: 480, w: 140, h: 90, t: "Email alerts", s: ["queue-open alerts", "worker → Resend batch"] },
 ];
 const EDGES = [
   { a: "web", b: "api", d: "M220,180 L330,180", l: "REST/JSON", lx: 275, ly: 170, flow: 1 },
@@ -450,10 +450,10 @@ const NODE_INFO = {
   redis: { h: "Redis: live state", d: "Sorted set per event is the live queue. Also cache, pub/sub and abuse counters. Hosting is still an open item.", li: ["Position = ZRANK, never stored", "Cache only what many users read at once (event by code, stats)", "Never cache positions or 'my bookings'", "If lost: rebuild from Postgres bookings ordered by seq"] },
   sqs: { h: "SQS: job queue", d: "Decouples Postgres from the booking path: a database hiccup cannot fail a booking, and bursts scale. A DLQ catches poison messages.", li: ["Payload schemas live in `packages/contracts` (zod)", "Locally: ElasticMQ (same SQS API) in infra/docker-compose.yml", "Client: `@aws-sdk/client-sqs` (approved in F3)"] },
   worker: { h: "Worker (apps/worker)", d: "NestJS standalone. `main.ts` runs locally, `lambda.ts` in production with reserved concurrency. Handlers in `apps/worker/src/handlers/`.", li: ["Idempotent: ON CONFLICT DO NOTHING, status guards", "Returns partial batch failures", "Pool size 1–2 with the Neon pooled URL", "Missing dependency: `@equeue/contracts` (for job payloads)"] },
-  sched: { h: "Scheduler", d: "Runs time-based jobs: reconcile Redis vs Postgres, no-show sweep. Not named in the plan; EventBridge is the natural AWS fit next to Lambda.", li: ["Proposed: EventBridge cron → worker"] },
+  sched: { h: "Scheduler", d: "Runs time-based jobs: the reconcile job (Redis vs Postgres) every minute. No no-show sweep (the host presses No-show).", li: ["EventBridge schedule → lambda.reconcileHandler (set up with the deploy)", "Locally: a timer in the worker (RECONCILE_INTERVAL_SEC)"] },
   pg: { h: "Postgres: the record", d: "Neon serverless. One database is enough for about 17 writes/s average during a 10K rush. Drizzle with partial and trigram indexes.", li: ["Runtime: `DATABASE_URL` (pooled)", "Migrations only: `DATABASE_URL_DIRECT`", "Keyset paging on seq, never OFFSET", "Partition bookings by month only past ~100M rows"] },
-  sms: { h: "SMS and email delivery", d: "Phone codes: SMS vendor not chosen (README open item), behind `SmsProvider` with a console version for dev. Email codes: `EmailSender` → `POST https://api.resend.com/emails` with `RESEND_API_KEY` (plain fetch, no SDK); console in dev without a key.", li: ["Never log codes, full phones or full emails", "Email text lives in apps/api/src/auth/otp-email.ts", "Free plan: 100 emails/day, 3,000/month; a verified domain is needed to email anyone"] },
-  notify: { h: "Push / SMS alerts", d: "When the host opens a queue, the worker tells everyone who tapped Notify me. Channel is TBD (push or SMS).", li: ["Rows stay until the visitor joins or the event closes"] },
+  sms: { h: "Email delivery", d: "Sign-in is by email only (SMS removed 2026-12-28). Email codes: `EmailSender` → `POST https://api.resend.com/emails` with `RESEND_API_KEY` (plain fetch, no SDK); console in dev without a key.", li: ["Never log codes, full phones or full emails", "Email text lives in apps/api/src/auth/otp-email.ts", "Free plan: 100 emails/day, 3,000/month; a verified domain is needed to email anyone"] },
+  notify: { h: "Email alerts", d: "When the host opens a queue, the worker emails everyone who tapped Notify me (Resend batch API, idempotency key per batch).", li: ["Rows stay until the visitor joins or the event closes"] },
 };
 const PROTOCOLS = [
   ["HTTPS · REST/JSON", "t-api", "Client ↔ API. Bodies validated by zod schemas from `@equeue/contracts`, documented in OpenAPI so clients can be generated."],
@@ -524,14 +524,14 @@ const ENDPOINTS = [
     err: [["(body: status degraded)", 503, "Postgres or Redis does not answer within 1.5 s"]], src: "contracts/health.ts · apps/api/src/health" },
 
   { id: "otp-send", m: "POST", path: "/auth/otp/send", mod: "auth", slice: "F1", auth: "Public", proto: "REST", st: "contract", flow: "otp",
-    sum: "Built in F1. Send a 6-digit code to a phone (SMS) or an email address (Resend). Codes live 5 minutes, allow 5 tries, and can be resent after 30 seconds.",
-    req: "SendOtpRequest { contact: phone or email }", res: "200 SendOtpResponse { channel: phone|email, resendAfterSec: 30, expiresInSec: 300 }", touches: ["redis", "sms"],
-    steps: [["domain", "`parseContact`: an @ means email (lower-cased), else an Indian mobile (E.164)"], ["redis", "Resend gate: an `otp:{channel}:{address}` younger than 30 s → 429"], ["redis", "`INCR rl:otp-send:{channel}:{address}` and `rl:otp-send:ip:{ip}` with EXPIRE; over the limit → 429"], ["domain", "Generate 6 digits and HMAC them. Never log the code or the full contact"], ["redis", "`HSET otp:{channel}:{address} hash tries=0` · `EXPIRE 300`"], ["ext", "Phone: `SmsProvider` (console in dev). Email: `EmailSender` → Resend API (console in dev without RESEND_API_KEY)"]],
-    err: [["VALIDATION_FAILED", 400, "Neither a mobile number nor an email"], ["RATE_LIMITED", 429, "Contact or IP over the limit"], ["RESEND_TOO_SOON", 429, "Less than 30 s since the last code"], ["SEND_FAILED", 503, "SMS or email not accepted; the code is dropped so a retry works at once"]], src: "skill auth-otp · apps/api/src/auth/email.sender.ts" },
+    sum: "Built in F1. Email a 6-digit code (Resend). SMS was removed. Codes live 5 minutes, allow 5 tries, and can be resent after 30 seconds.",
+    req: "SendOtpRequest { email }", res: "200 SendOtpResponse { resendAfterSec: 30, expiresInSec: 300 }", touches: ["redis", "sms"],
+    steps: [["api", "The contract trims and lower-cases the email"], ["redis", "Resend gate: an `otp:email:{address}` younger than 30 s → 429"], ["redis", "`INCR rl:otp-send:email:{address}` and `rl:otp-send:ip:{ip}` with EXPIRE; over the limit → 429"], ["domain", "Generate 6 digits and HMAC them. Never log the code or the full contact"], ["redis", "`HSET otp:email:{address} hash tries=0` · `EXPIRE 300`"], ["ext", "`EmailSender` → Resend API (console in dev without RESEND_API_KEY)"]],
+    err: [["VALIDATION_FAILED", 400, "Not an email address"], ["RATE_LIMITED", 429, "Contact or IP over the limit"], ["RESEND_TOO_SOON", 429, "Less than 30 s since the last code"], ["SEND_FAILED", 503, "Email not accepted; the code is dropped so a retry works at once"]], src: "skill auth-otp · apps/api/src/auth/email.sender.ts" },
   { id: "otp-verify", m: "POST", path: "/auth/otp/verify", mod: "auth", slice: "F1", auth: "Public", proto: "REST", st: "contract", flow: "otp",
     sum: "Built in F1. Check the code, create or find the user, and start a session in httpOnly cookies.",
-    req: "VerifyOtpRequest { contact, code }", res: "200 Me + Set-Cookie: sid (server session in Postgres)", touches: ["redis", "pg"],
-    steps: [["redis", "Lua: `HINCRBY otp:{channel}:{address} tries 1` and read the hash; missing → expired"], ["redis", "more than 5 tries → locked"], ["api", "Compare hashes in constant time"], ["redis", "`DEL otp:{channel}:{address}`; only the request that deletes it wins"], ["pg", "Upsert `users` by phone or by email (separate accounts), set `verified_at`"], ["pg", "`SignInService.signIn()`: insert into `sessions`, set the httpOnly `sid` cookie"]],
+    req: "VerifyOtpRequest { email, code }", res: "200 Me + Set-Cookie: sid (server session in Postgres)", touches: ["redis", "pg"],
+    steps: [["redis", "Lua: `HINCRBY otp:email:{address} tries 1` and read the hash; missing → expired"], ["redis", "more than 5 tries → locked"], ["api", "Compare hashes in constant time"], ["redis", "`DEL otp:email:{address}`; only the request that deletes it wins"], ["pg", "Upsert `users` by email, set `verified_at`"], ["pg", "`SignInService.signIn()`: insert into `sessions`, set the httpOnly `sid` cookie"]],
     err: [["OTP_EXPIRED", 401, "No code stored (TTL passed)"], ["OTP_INVALID", 401, "Wrong code"], ["OTP_TOO_MANY_TRIES", 429, "5 wrong tries"]], src: "skill auth-otp" },
   { id: "logout", m: "POST", path: "/auth/logout", mod: "auth", slice: "F1", auth: "Signed in", proto: "REST", st: "contract",
     sum: "Built in F1. Deletes the session row and clears the cookie.", req: "—", res: "204", touches: [],
@@ -726,7 +726,7 @@ $("#q").addEventListener("input", (ev) => { ex.q = ev.target.value.trim().toLowe
 /* ---------------- FLOWS (sequence diagrams) ---------------- */
 const LANES = {
   C: ["Client", "var(--c-client)"], H: ["Host app", "var(--c-client)"], A: ["API", "var(--c-api)"], R: ["Redis", "var(--c-redis)"],
-  Q: ["SQS", "var(--c-sqs)"], W: ["Worker", "var(--c-worker)"], P: ["Postgres", "var(--c-pg)"], X: ["SMS provider", "var(--c-ext)"],
+  Q: ["SQS", "var(--c-sqs)"], W: ["Worker", "var(--c-worker)"], P: ["Postgres", "var(--c-pg)"], X: ["Email (Resend)", "var(--c-ext)"],
   N: ["Push / SMS", "var(--c-ext)"], S: ["Scheduler", "var(--c-ext)"],
 };
 // step: [from, to, label, note, isReply]
@@ -812,13 +812,15 @@ const FLOWS = [
     ["W", "P", "UPDATE status='left'", ""],
   ]},
   { id: "recover", name: "Reconcile / Redis rebuild", slice: "Hardening", lanes: ["S", "W", "R", "P"], steps: [
-    ["S", "W", "cron: reconcile", "Proposed: EventBridge every few minutes."],
-    ["W", "P", "open/live events · COUNT bookings (waiting, called)", ""],
-    ["W", "R", "ZCARD queue:{id}", ""],
-    ["W", "W", "missing key or count mismatch?", "Report the drift; rebuild if the key is gone."],
-    ["W", "P", "SELECT … ORDER BY seq (keyset)", ""],
-    ["W", "R", "ZADD queue · HSET party · SET seq = max", "Same order as before: seq is stored in Postgres."],
-    ["W", "R", "PUBLISH live:{eventId}", "Trackers refresh from the rebuilt queue."],
+    ["S", "W", "every minute: reconcile", "EventBridge on AWS (lambda.reconcileHandler); a timer in the local worker."],
+    ["W", "R", "SET reconcile:lock NX EX 300", "One run at a time."],
+    ["W", "P", "open/live/paused events · active bookings · max(seq)", ""],
+    ["W", "R", "HSETNX stats status/avg_min · raise seq", "Redis lost the event: status and counter come back, never overwriting."],
+    ["W", "P", "save joins active in ub with no row (> 2 min old)", "Lost persist-booking."],
+    ["W", "P", "UPDATE status from booking:{id} (statusAt > 2 min)", "Lost booking-status."],
+    ["W", "R", "RESTORE_SCRIPT: ZADD NX · party · ub · called", "Only bookings with no Redis record at all, by seq."],
+    ["W", "R", "PUBLISH live:{eventId}", "Trackers refresh from the rebuilt line."],
+    ["W", "P", "closed events: active → left", "Lost event-closed."],
   ]},
 ];
 let cur = { flow: FLOWS[0], step: -1, timer: null };
@@ -939,7 +941,7 @@ const JOBS = [
   ["booking-status", "SQS", "F4 · F5", "contract", "{ bookingId, status:\n  served | no_show | left | called,\n  at, predictedWaitMin? }", "`UPDATE bookings SET status … WHERE status IN ('waiting','called')`. If the row is not there yet (persist still queued), fail the item so it retries.", "Also logs predicted vs actual wait for the future AI model."],
   ["event-closed", "SQS", "F5", "contract", "{ eventId, at }", "In one transaction: every `waiting`/`called` booking of the event → `left`, and its event_notify rows are deleted.", "Redis was already emptied by the close script."],
   ["notify-queue-open", "SQS", "F5", "contract", "{ eventId }", "Pages of 100 event_notify rows with `notified_at IS NULL`; email each to `coalesce(notify_email, email)` with one Resend batch call (idempotency key per page), then set `notified_at`. Skips events that no longer take joins.", "600 ms between calls (Resend: 2 requests/s). Push or SMS later."],
-  ["reconcile", "Schedule", "Hardening", "planned", "{ } (cron)", "For open and live events compare `ZCARD queue` with the Postgres count; rebuild missing queues from bookings ordered by seq, then PUBLISH.", "Also the Redis-loss drill in the hardening phase."],
+  ["reconcile", "Schedule", "Hardening", "built", "{ } (cron)", "Every minute, one run at a time: restores saved active bookings Redis lost (by seq), catches Postgres up to Redis statuses older than 2 min, saves joins whose persist job was lost, ends active bookings of closed events, raises seq. Logs one report the alarms read.", "apps/worker/src/handlers/reconcile.ts · docs/operations.md"],
   ["no-show sweep", "Schedule", "Later", "planned", "{ } (cron)", "Not built on purpose (2026-12-21): the host presses No-show. Revisit if hosts forget.", "See decisions.md."],
   ["ETA update", "?", "—", "planned", "—", "Listed in the worker-job skill, but the architecture updates the pace inline in call-next. Probably not needed as a job.", "Decide and drop one of the two."],
 ];

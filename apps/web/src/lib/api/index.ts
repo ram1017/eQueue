@@ -24,8 +24,6 @@ import {
   type EventSearchQuery,
   type EventSummary,
   type Me,
-  type UpdateNotifyEmailRequest,
-  UpdateNotifyEmailRequestSchema,
 } from "@equeue/contracts";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
@@ -36,11 +34,8 @@ import { serverGet, serverSend } from "./server";
 /**
  * The only way screens get data. Every function is typed by `@equeue/contracts`.
  *
- * Mock data until each slice's endpoint lands: each function then `fetch`es the real endpoint and parses the response
- * with the same schema, so no screen changes. Real so far: `getMe` (F1); `getMyEvents`, `getHostedEvent`, `createEvent`,
- * `updateDraft` (F2); `getEventPage`, `joinQueue`, `getBooking`, `getMyBookings`, `setEventNotify`, `getNotifyEvents`
- * (F3); `startEvent`, `serveNext` and the live tracker stream (F4); the rest of the host console, its live feed and
- * `setNotifyEmail` (F5). Client components use `./browser`.
+ * Server side only (server components and actions): every function calls the API and parses the answer with the
+ * contract's schema. Client components use `./browser`. Test fixtures live in `src/test/fixtures.ts`.
  */
 
 /**
@@ -138,13 +133,8 @@ export async function setEventNotify(eventId: string, on: boolean): Promise<bool
   }
 }
 
-/** Notify me needs an email to send the alert to: the visitor has none yet (a phone account). Ask for one. */
+/** Notify me needs an email to send the alert to: only an old phone-only account has none. */
 export class NotifyEmailRequired extends Error {}
-
-/** `PUT /me/notify-email`: where alerts are emailed, kept for later ones. */
-export async function setNotifyEmail(request: UpdateNotifyEmailRequest): Promise<Me> {
-  return MeSchema.parse(await serverSend("PUT", "/me/notify-email", UpdateNotifyEmailRequestSchema.parse(request)));
-}
 
 /** `GET /me/notify`: events the visitor is waiting to open. */
 export async function getNotifyEvents(): Promise<EventSummary[]> {

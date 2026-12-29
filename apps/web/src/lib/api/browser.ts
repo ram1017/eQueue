@@ -44,14 +44,14 @@ export async function discoverNear(lat: number, lng: number): Promise<DiscoverEv
   return DiscoverListSchema.parse(await response.json());
 }
 
-/** `POST /auth/otp/send` with a phone (10 digits) or an email: the API texts or emails the code. */
-export async function sendOtp(contact: string): Promise<SendOtpResponse> {
-  return SendOtpResponseSchema.parse(await send("POST", "/auth/otp/send", { contact }));
+/** `POST /auth/otp/send`: the API emails a sign-in code. */
+export async function sendOtp(email: string): Promise<SendOtpResponse> {
+  return SendOtpResponseSchema.parse(await send("POST", "/auth/otp/send", { email }));
 }
 
 /** `POST /auth/otp/verify`. On success the API has set the session cookie. */
-export async function verifyOtp(contact: string, code: string): Promise<Me> {
-  return MeSchema.parse(await send("POST", "/auth/otp/verify", { contact, code }));
+export async function verifyOtp(email: string, code: string): Promise<Me> {
+  return MeSchema.parse(await send("POST", "/auth/otp/verify", { email, code }));
 }
 
 /** `PUT /me` */
