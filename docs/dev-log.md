@@ -6,6 +6,42 @@ Entry template: **Built** · **New ideas** · **Challenges and fixes** · **Deci
 
 ---
 
+## 2026-12-29 · "People ahead" from running counts (your design): 10,000-person rush passes
+
+### Built
+- **The wait no longer adds up the line.** Before, every join and every tracker refresh fetched everyone in front of the person to add up their party sizes. Now the queue scripts keep running counts, and each read costs the same at place 10 or place 10,000:
+  - `stats joined`: people who ever joined. Each booking keeps what it was when they joined (`peopleBefore` on `booking:{id}`).
+  - `stats front`: people who left from the front (called by Next).
+  - `gone:{eventId}` (new key): parties that left from the middle (Leave, Remove). It empties itself as the front of the line passes them.
+  - People ahead = party being served + `peopleBefore` − `front` − middle leavers ahead of you. Exact, not an estimate.
+- **Scripts changed:** JOIN, NEXT, LEAVE, REMOVE, CLOSE (`apps/api/src/queue/queue.service.ts`). A new read script, `POSITIONS_SCRIPT`, answers for one tracker or all trackers of an event at once (`positions`). The host console reads only its first parties (`hostLine`).
+- **Reconcile** rebuilds the counts from Postgres after it put lost bookings back, and once for any line that never had them (`REBUILD_COUNTS_SCRIPT` in `packages/domain`). Until then a restored booking shows its place but no wait.
+- **Load test** (`infra/load/README.md`), same 10,000-person rush on the old and the new code:
+  - Before: 75% of joins got in, join p95 47.9 s, Redis sent the API **2.0 GB**.
+  - After: **100%** got in, join p95 0.52 s, Redis sent **13.5 MB**. That's **99.3% less** (99.6% per join).
+  - `run.sh` now prints how much Redis sent during the rush, and `rush.js` starts 1,500 virtual users up front (k6 was dropping joins with 300).
+
+### New ideas
+- **Running count:** instead of counting everything each time, keep a total and change it by the amount that changes (+3 when a party of 3 joins). Reading it is then one value.
+- **Fold:** when the front of the line passes someone who left from the middle, they're ahead of everybody still waiting, so they move from the `gone` list into the single `front` number. That keeps the list short.
+- **Brute-force test:** the new test runs 400 random joins, Nexts, leaves, removals and no-shows, and after every step compares the counts with the slow, obviously right sum. If any script forgets a count, it fails.
+
+### Challenges and fixes
+- **Booking records can't be written inside the scripts** (their key has no event hash tag, which a Redis cluster would need). So `peopleBefore` is written by the API right after JOIN, as the rest of the booking record already was, and by reconcile after a rebuild.
+- **After a Redis loss, the counts restart from zero** while the line is restored. Reconcile rebuilds them inside one script that also reads the line itself, so a join at the same moment is still counted.
+- **One API e2e test flaked once** (`session-store`, unrelated to the queue) when all suites ran together. It passed alone and on a full re-run.
+
+### Decisions to review
+- `gone:{eventId}` is a new Redis key (you approved it with the design).
+
+### Your next steps
+- Restart `pnpm dev`: the API and the worker both changed. The first reconcile run (within a minute) adds the counts to any event already open in your dev Redis; until then those trackers show the place without a wait.
+- Commit when you're happy (I suggest one commit: `perf(queue): people ahead from running counts`).
+- A 10,000-person rush still needs 2+ API instances in production (join p95 is 0.52 s on one process, just over the 500 ms target).
+- **Record of everything achieved so far, plus the future list:** `docs/improvements.md` (added the same day).
+
+---
+
 ## 2026-12-28 · Hardening: email-only sign-in, reconcile job, 10K load test, alarms; mocks and build files gone
 
 ### Built

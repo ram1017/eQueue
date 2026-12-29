@@ -1,13 +1,35 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { type BookingLifecycleStatus, type EventLifecycleStatus, isActiveBooking, nextPace } from '@equeue/domain';
+import { type BookingLifecycleStatus, type EventLifecycleStatus, isActiveBooking, nextPace, peopleAhead } from '@equeue/domain';
 import { RedisService } from '../redis/redis.service.js';
 import { FINISHED_BOOKING_TTL_SECONDS, queueKeys, RAISE_SEQ_SCRIPT } from './queue-keys.js';
+
+/**
+ * Lua helper for the scripts that take parties out of the line: everything in `gone` (left from the middle) that the
+ * front of the line has now passed is ahead of everyone still waiting, so it moves into `front`. Keeps `gone` small.
+ */
+const FOLD_LUA = `
+local function fold(stats, queue, gone)
+  local first = redis.call('ZRANGE', queue, 0, 0, 'WITHSCORES')
+  local passed
+  if #first == 0 then
+    passed = redis.call('ZRANGE', gone, 0, -1)
+    redis.call('DEL', gone)
+  else
+    passed = redis.call('ZRANGEBYSCORE', gone, '-inf', '(' .. first[2])
+    if #passed > 0 then redis.call('ZREMRANGEBYSCORE', gone, '-inf', '(' .. first[2]) end
+  end
+  local people = 0
+  for _, member in ipairs(passed) do people = people + tonumber(string.match(member, '^(%d+):')) end
+  if people > 0 then redis.call('HINCRBY', stats, 'front', people) end
+end
+`;
 
 /**
  * Joins the line in ONE atomic step, so two people joining at the same moment can never both win the same place or
  * book twice. Statuses that accept joins: open, live, paused (`acceptsJoins` in @equeue/domain).
  * KEYS: stats, ub, queue, seq, party. ARGV: userId, bookingId, partySize, maxPartySize.
- * Answers { 'OK', seq, rank } or { error code, bookingId when already in the queue }.
+ * Also counts the party into `joined`; what `joined` was before is the party's `peopleBefore` (see `peopleAhead`).
+ * Answers { 'OK', seq, rank, peopleBefore } or { error code, bookingId when already in the queue }.
  */
 const JOIN_SCRIPT = `
 local status = redis.call('HGET', KEYS[1], 'status')
@@ -19,17 +41,19 @@ local seq = redis.call('INCR', KEYS[4])
 redis.call('ZADD', KEYS[3], 'NX', seq, ARGV[1])
 redis.call('HSET', KEYS[5], ARGV[1], ARGV[3])
 redis.call('HSET', KEYS[2], ARGV[1], ARGV[2])
-return { 'OK', seq, redis.call('ZRANK', KEYS[3], ARGV[1]) }
+local before = redis.call('HINCRBY', KEYS[1], 'joined', ARGV[3]) - tonumber(ARGV[3])
+return { 'OK', seq, redis.call('ZRANK', KEYS[3], ARGV[1]), before }
 `;
 
 /**
  * The host's "Next", in ONE atomic step: the party being served is done (it leaves `called` and `ub`, so the person
  * may join again), and the first in line is called. Only while live (`acceptsServing` in @equeue/domain).
- * KEYS: stats, queue, party, ub, called. ARGV: now (epoch ms).
+ * The called party leaves the line from its front, so its size goes into `front`.
+ * KEYS: stats, queue, party, ub, called, gone. ARGV: now (epoch ms).
  * Answers { 'OK', served bookingId, served partySize, previous Next time, called bookingId } ('' when none),
  * or { 'INVALID_TRANSITION' } / { 'QUEUE_EMPTY' }.
  */
-const NEXT_SCRIPT = `
+const NEXT_SCRIPT = `${FOLD_LUA}
 if redis.call('HGET', KEYS[1], 'status') ~= 'live' then return { 'INVALID_TRANSITION' } end
 local served = redis.call('HMGET', KEYS[5], 'bookingId', 'userId', 'partySize')
 local head = redis.call('ZPOPMIN', KEYS[2])
@@ -47,6 +71,8 @@ if #head > 0 then
   local size = redis.call('HGET', KEYS[3], userId) or '1'
   redis.call('HDEL', KEYS[3], userId)
   redis.call('HSET', KEYS[5], 'bookingId', calledId, 'userId', userId, 'partySize', size, 'calledAt', ARGV[1])
+  redis.call('HINCRBY', KEYS[1], 'front', size)
+  fold(KEYS[1], KEYS[2], KEYS[6])
 end
 redis.call('HSET', KEYS[1], 'last_at', ARGV[1])
 return { 'OK', served[1] or '', served[3] or '', previous, calledId }
@@ -69,29 +95,41 @@ return { 'OK', called[1] }
 
 /**
  * The host takes one waiting party out of the line (counted as a no-show). Only that exact booking: the person may
- * have left and joined again meanwhile. While open, live or paused. KEYS: stats, queue, party, ub. ARGV: userId,
- * bookingId. Answers { 'OK' } or { 'INVALID_TRANSITION' } / { 'NOT_IN_QUEUE' }.
+ * have left and joined again meanwhile. While open, live or paused. It goes into `gone` (people behind it move up).
+ * KEYS: stats, queue, party, ub, gone. ARGV: userId, bookingId.
+ * Answers { 'OK' } or { 'INVALID_TRANSITION' } / { 'NOT_IN_QUEUE' }.
  */
-const REMOVE_SCRIPT = `
+const REMOVE_SCRIPT = `${FOLD_LUA}
 local status = redis.call('HGET', KEYS[1], 'status')
 if status ~= 'open' and status ~= 'live' and status ~= 'paused' then return { 'INVALID_TRANSITION' } end
 if redis.call('HGET', KEYS[4], ARGV[1]) ~= ARGV[2] then return { 'NOT_IN_QUEUE' } end
-if redis.call('ZREM', KEYS[2], ARGV[1]) == 0 then return { 'NOT_IN_QUEUE' } end
+local seq = redis.call('ZSCORE', KEYS[2], ARGV[1])
+if not seq then return { 'NOT_IN_QUEUE' } end
+redis.call('ZREM', KEYS[2], ARGV[1])
+local size = redis.call('HGET', KEYS[3], ARGV[1]) or '1'
 redis.call('HDEL', KEYS[3], ARGV[1])
 redis.call('HDEL', KEYS[4], ARGV[1])
 redis.call('HINCRBY', KEYS[1], 'no_shows', 1)
+redis.call('ZADD', KEYS[5], seq, size .. ':' .. ARGV[2])
+fold(KEYS[1], KEYS[2], KEYS[5])
 return { 'OK' }
 `;
 
 /**
  * The visitor leaves (F6), whatever the event's status: only that exact active booking. A waiting party leaves the line
- * (everyone behind moves up); a called one frees the "now serving" slot, and the host presses Next. Counts nothing.
- * KEYS: queue, party, ub, called. ARGV: userId, bookingId. Answers { 'OK' } or { 'BOOKING_NOT_ACTIVE' }.
+ * (everyone behind moves up) and goes into `gone`; a called one frees the "now serving" slot (it is already in `front`),
+ * and the host presses Next. Counts no serve or no-show.
+ * KEYS: queue, party, ub, called, stats, gone. ARGV: userId, bookingId. Answers { 'OK' } or { 'BOOKING_NOT_ACTIVE' }.
  */
-const LEAVE_SCRIPT = `
+const LEAVE_SCRIPT = `${FOLD_LUA}
 if redis.call('HGET', KEYS[3], ARGV[1]) ~= ARGV[2] then return { 'BOOKING_NOT_ACTIVE' } end
-if redis.call('ZREM', KEYS[1], ARGV[1]) == 1 then
+local seq = redis.call('ZSCORE', KEYS[1], ARGV[1])
+if seq then
+  redis.call('ZREM', KEYS[1], ARGV[1])
+  local size = redis.call('HGET', KEYS[2], ARGV[1]) or '1'
   redis.call('HDEL', KEYS[2], ARGV[1])
+  redis.call('ZADD', KEYS[6], seq, size .. ':' .. ARGV[2])
+  fold(KEYS[5], KEYS[1], KEYS[6])
 elseif redis.call('HGET', KEYS[4], 'bookingId') == ARGV[2] then
   redis.call('DEL', KEYS[4])
 end
@@ -101,17 +139,48 @@ return { 'OK' }
 
 /**
  * Closing: the status becomes closed (joins stop at once) and the line is emptied, in one step. Answers the ids of
- * every booking that was still active (waiting or called): they end as `left`. KEYS: stats, queue, party, ub, called.
+ * every booking that was still active (waiting or called): they end as `left`.
+ * KEYS: stats, queue, party, ub, called, gone.
  */
 const CLOSE_SCRIPT = `
 redis.call('HSET', KEYS[1], 'status', 'closed')
 local ids = redis.call('HVALS', KEYS[4])
-redis.call('DEL', KEYS[2], KEYS[3], KEYS[4], KEYS[5])
+redis.call('DEL', KEYS[2], KEYS[3], KEYS[4], KEYS[5], KEYS[6])
 return ids
 `;
 
+/**
+ * Where some people are in one event's line, read in one consistent step: the event's status and pace, the party being
+ * served, `front`, and per person their rank and the people who left from the middle ahead of them (`goneBefore`).
+ * Reads nothing per party in line: only `gone` entries ahead of each person, which the front folds away as it passes.
+ * KEYS: stats, queue, called, gone, ub. ARGV, 2 per person: userId, bookingId (the booking must still be theirs).
+ * Answers { status, avg_min, front, called bookingId, userId, partySize, calledAt, then rank (-1: not waiting),
+ * goneBefore per person } ('' for a missing field).
+ */
+const POSITIONS_SCRIPT = `
+local s = redis.call('HMGET', KEYS[1], 'status', 'avg_min', 'front')
+local c = redis.call('HMGET', KEYS[3], 'bookingId', 'userId', 'partySize', 'calledAt')
+local answer = { s[1] or '', s[2] or '', s[3] or '0', c[1] or '', c[2] or '', c[3] or '', c[4] or '' }
+for i = 1, #ARGV, 2 do
+  local rank = -1
+  local goneBefore = 0
+  if redis.call('HGET', KEYS[5], ARGV[i]) == ARGV[i + 1] then
+    local seq = redis.call('ZSCORE', KEYS[2], ARGV[i])
+    if seq then
+      rank = redis.call('ZRANK', KEYS[2], ARGV[i])
+      for _, member in ipairs(redis.call('ZRANGEBYSCORE', KEYS[4], '-inf', '(' .. seq)) do
+        goneBefore = goneBefore + tonumber(string.match(member, '^(%d+):'))
+      end
+    end
+  end
+  answer[#answer + 1] = rank
+  answer[#answer + 1] = goneBefore
+end
+return answer
+`;
+
 export type JoinOutcome =
-  | { ok: true; seq: number; ahead: number }
+  | { ok: true; seq: number; ahead: number; peopleBefore: number }
   | { ok: false; code: 'EVENT_NOT_OPEN' | 'PARTY_TOO_LARGE' }
   | { ok: false; code: 'ALREADY_IN_QUEUE'; bookingId: string };
 
@@ -133,6 +202,8 @@ export interface LiveBooking {
   seq: number;
   joinedAt: string;
   aheadAtJoin: number;
+  /** `joined` when it joined: everyone who had joined before it (see `peopleAhead`). `null` until reconcile sets it. */
+  peopleBefore: number | null;
   status: BookingLifecycleStatus;
 }
 
@@ -163,13 +234,26 @@ export interface QueueSize {
   status: EventLifecycleStatus | null;
 }
 
-/** Everything needed to compute positions and waits in one event. */
+/** A waiting booking's place: parties ahead (its rank) and people ahead (`null` while its count is unknown). */
+export interface Place {
+  ahead: number;
+  peopleAhead: number | null;
+}
+
+/** Everything needed for some bookings' positions and waits in one event (`positions`). */
 export interface LiveState {
   eventStatus: EventLifecycleStatus | null;
   /** Minutes per person: learned from serves, or the host's own figure until then. */
   minPerPerson: number | null;
   serving: ServingParty | null;
-  /** The waiting line in order: all of it, or up to and including one person (see `liveState`). */
+  /** By bookingId, for the bookings asked about that are waiting. */
+  places: Map<string, Place>;
+}
+
+/** The front of one event's line, for the host's console. */
+export interface HostLine {
+  serving: ServingParty | null;
+  /** The first parties waiting, in order. */
   waiting: WaitingParty[];
 }
 
@@ -220,8 +304,8 @@ export class QueueService {
       args.partySize,
       args.maxPartySize,
     )) as [string, ...(string | number)[]];
-    const [code, first, second] = reply;
-    if (code === 'OK') return { ok: true, seq: Number(first), ahead: Number(second) };
+    const [code, first, second, third] = reply;
+    if (code === 'OK') return { ok: true, seq: Number(first), ahead: Number(second), peopleBefore: Number(third) };
     if (code === 'ALREADY_IN_QUEUE') return { ok: false, code, bookingId: String(first) };
     if (code === 'EVENT_NOT_OPEN' || code === 'PARTY_TOO_LARGE') return { ok: false, code };
     throw new Error(`Unexpected join reply: ${code}`);
@@ -231,12 +315,13 @@ export class QueueService {
   async next(eventId: string, nowMs: number): Promise<NextOutcome> {
     const reply = (await this.redis.client.eval(
       NEXT_SCRIPT,
-      5,
+      6,
       queueKeys.stats(eventId),
       queueKeys.queue(eventId),
       queueKeys.party(eventId),
       queueKeys.userBooking(eventId),
       queueKeys.called(eventId),
+      queueKeys.gone(eventId),
       nowMs,
     )) as string[];
     const [code, servedId, servedSize, previous, calledId] = reply;
@@ -268,11 +353,12 @@ export class QueueService {
   async remove(eventId: string, userId: string, bookingId: string): Promise<'OK' | 'INVALID_TRANSITION' | 'NOT_IN_QUEUE'> {
     const [code] = (await this.redis.client.eval(
       REMOVE_SCRIPT,
-      4,
+      5,
       queueKeys.stats(eventId),
       queueKeys.queue(eventId),
       queueKeys.party(eventId),
       queueKeys.userBooking(eventId),
+      queueKeys.gone(eventId),
       userId,
       bookingId,
     )) as string[];
@@ -284,11 +370,13 @@ export class QueueService {
   async leave(eventId: string, userId: string, bookingId: string): Promise<'OK' | 'BOOKING_NOT_ACTIVE'> {
     const [code] = (await this.redis.client.eval(
       LEAVE_SCRIPT,
-      4,
+      6,
       queueKeys.queue(eventId),
       queueKeys.party(eventId),
       queueKeys.userBooking(eventId),
       queueKeys.called(eventId),
+      queueKeys.stats(eventId),
+      queueKeys.gone(eventId),
       userId,
       bookingId,
     )) as string[];
@@ -300,12 +388,13 @@ export class QueueService {
   async close(eventId: string): Promise<string[]> {
     return (await this.redis.client.eval(
       CLOSE_SCRIPT,
-      5,
+      6,
       queueKeys.stats(eventId),
       queueKeys.queue(eventId),
       queueKeys.party(eventId),
       queueKeys.userBooking(eventId),
       queueKeys.called(eventId),
+      queueKeys.gone(eventId),
     )) as string[];
   }
 
@@ -330,11 +419,13 @@ export class QueueService {
 
   /** Written right after a successful join. Not part of the script: its key has no event hash tag. */
   async saveLiveBooking(bookingId: string, booking: LiveBooking): Promise<void> {
+    const { peopleBefore, ...rest } = booking;
     await this.redis.client.hset(queueKeys.booking(bookingId), {
-      ...booking,
+      ...rest,
       partySize: String(booking.partySize),
       seq: String(booking.seq),
       aheadAtJoin: String(booking.aheadAtJoin),
+      ...(peopleBefore !== null && { peopleBefore: String(peopleBefore) }),
     });
   }
 
@@ -363,6 +454,7 @@ export class QueueService {
       seq: Number(hash.seq),
       joinedAt: hash.joinedAt ?? '',
       aheadAtJoin: Number(hash.aheadAtJoin),
+      peopleBefore: hash.peopleBefore ? Number(hash.peopleBefore) : null,
       status: (hash.status as BookingLifecycleStatus | undefined) ?? 'waiting',
     };
   }
@@ -377,32 +469,69 @@ export class QueueService {
   }
 
   /**
-   * The event's line, for positions and waits: up to and including one person (none of it when they are not waiting;
-   * what one tracker needs), the first `first` parties (the host's list), or all of it (every tracker of the event).
+   * Positions and waits for some bookings of one event (one tracker, or every tracker of the event on this instance).
+   * Costs the same at any place in line: one script (POSITIONS_SCRIPT) and each booking's `peopleBefore`, in one round
+   * trip. Never reads the line itself.
    */
-  async liveState(eventId: string, upto: { userId: string } | { first: number } | 'all'): Promise<LiveState> {
+  async positions(eventId: string, people: { userId: string; bookingId: string }[]): Promise<LiveState> {
+    const pipeline = this.redis.client
+      .pipeline()
+      .eval(
+        POSITIONS_SCRIPT,
+        5,
+        queueKeys.stats(eventId),
+        queueKeys.queue(eventId),
+        queueKeys.called(eventId),
+        queueKeys.gone(eventId),
+        queueKeys.userBooking(eventId),
+        ...people.flatMap((person) => [person.userId, person.bookingId]),
+      );
+    for (const person of people) pipeline.hget(queueKeys.booking(person.bookingId), 'peopleBefore');
+    const results = (await pipeline.exec()) ?? [];
+    for (const [error] of results) if (error) throw error;
+    const reply = results[0]![1] as (string | number)[];
+    const [status, avgMin, front, calledId, calledUser, calledSize, calledAt] = reply.map(String);
+    const serving: ServingParty | null =
+      calledId && calledUser
+        ? { bookingId: calledId, userId: calledUser, partySize: Number(calledSize) || 1, calledAt: new Date(Number(calledAt)).toISOString() }
+        : null;
+    const places = new Map<string, Place>();
+    people.forEach((person, i) => {
+      const rank = Number(reply[7 + 2 * i]);
+      if (rank < 0) return;
+      const before = results[1 + i]![1] as string | null;
+      places.set(person.bookingId, {
+        ahead: rank,
+        peopleAhead:
+          before === null
+            ? null
+            : peopleAhead({
+                servingPartySize: serving?.partySize ?? null,
+                peopleBefore: Number(before),
+                front: Number(front),
+                goneBefore: Number(reply[8 + 2 * i]),
+              }),
+      });
+    });
+    return {
+      eventStatus: (status as EventLifecycleStatus) || null,
+      minPerPerson: avgMin ? Number(avgMin) : null,
+      serving,
+      places,
+    };
+  }
+
+  /** The party being served and the first `first` parties waiting, for the host's console (a bounded read). */
+  async hostLine(eventId: string, first: number): Promise<HostLine> {
     const client = this.redis.client;
-    const [[status, avgMin], serving, last] = await Promise.all([
-      client.hmget(queueKeys.stats(eventId), 'status', 'avg_min'),
+    const [serving, userIds] = await Promise.all([
       client.hgetall(queueKeys.called(eventId)),
-      upto === 'all'
-        ? Promise.resolve(-1)
-        : 'userId' in upto
-          ? client.zrank(queueKeys.queue(eventId), upto.userId)
-          : Promise.resolve(upto.first - 1),
+      first > 0 ? client.zrange(queueKeys.queue(eventId), 0, first - 1) : Promise.resolve([]),
     ]);
-    // ZRANGE 0 -1 is the whole line; any other end below 0 (a rank of null, or `first: 0`) means none of it.
-    const none = last === null || (last < 0 && upto !== 'all');
-    const userIds = none ? [] : await client.zrange(queueKeys.queue(eventId), 0, last);
     const [sizes, bookingIds] = userIds.length
-      ? await Promise.all([
-          client.hmget(queueKeys.party(eventId), ...userIds),
-          client.hmget(queueKeys.userBooking(eventId), ...userIds),
-        ])
+      ? await Promise.all([client.hmget(queueKeys.party(eventId), ...userIds), client.hmget(queueKeys.userBooking(eventId), ...userIds)])
       : [[], []];
     return {
-      eventStatus: (status as EventLifecycleStatus | null) ?? null,
-      minPerPerson: avgMin === null || avgMin === undefined ? null : Number(avgMin),
       serving:
         serving.bookingId && serving.userId
           ? {

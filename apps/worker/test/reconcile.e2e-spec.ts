@@ -141,6 +141,47 @@ describe('reconcile (e2e)', () => {
     expect([(await row(waiting.id))?.status, (await row(served.id))?.status]).toEqual(['left', 'served']);
   });
 
+  it('rebuilds the people-ahead counts after Redis lost a line, counting people who already left', async () => {
+    const event = await newEvent('live');
+    await saved(event.id, 1, 'served', 2);
+    await saved(event.id, 2, 'called', 1);
+    const first = await saved(event.id, 3, 'waiting', 1);
+    const left = await saved(event.id, 4, 'left', 3);
+    const second = await saved(event.id, 5, 'waiting', 2);
+
+    await job.run();
+
+    // Served and called (before the first one waiting) are gone from the front; the one who left after it is in `gone`.
+    expect(await redis.hgetall(queueKeys.stats(event.id))).toMatchObject({ joined: '9', front: '3', counted: '1' });
+    expect(await redis.zrange(queueKeys.gone(event.id), 0, -1, 'WITHSCORES')).toEqual([`3:${left.id}`, '4']);
+    // Everyone who joined before each: 2 + 1 = 3, and 2 + 1 + 1 + 3 = 7.
+    expect(await redis.hget(queueKeys.booking(first.id), 'peopleBefore')).toBe('3');
+    expect(await redis.hget(queueKeys.booking(second.id), 'peopleBefore')).toBe('7');
+    // So people ahead (serving 1 + peopleBefore − front − gone before them) is 1 for the first and 1 + 1 = 2 for the second.
+  });
+
+  it('rebuilds the counts once for a line that never had them, and leaves them to the queue scripts after that', async () => {
+    const event = await newEvent('live');
+    const first = await saved(event.id, 1, 'waiting', 2);
+    const second = await saved(event.id, 2, 'waiting', 1);
+    // A line from before the counts existed: in Redis, without `joined`, `front` or `peopleBefore`.
+    for (const booking of [first, second]) {
+      await redis.zadd(queueKeys.queue(event.id), booking.seq, booking.userId);
+      await redis.hset(queueKeys.party(event.id), booking.userId, String(booking.partySize));
+      await redis.hset(queueKeys.userBooking(event.id), booking.userId, booking.id);
+      await redis.hset(queueKeys.booking(booking.id), { eventId: event.id, userId: booking.userId, seq: String(booking.seq), status: 'waiting' });
+    }
+    await redis.hset(queueKeys.stats(event.id), 'status', 'live');
+
+    await job.run();
+    expect(await redis.hgetall(queueKeys.stats(event.id))).toMatchObject({ joined: '3', front: '0', counted: '1' });
+    expect(await redis.hget(queueKeys.booking(second.id), 'peopleBefore')).toBe('2');
+
+    await redis.hset(queueKeys.stats(event.id), 'joined', '99'); // as if the scripts had moved on
+    await job.run();
+    expect(await redis.hget(queueKeys.stats(event.id), 'joined')).toBe('99');
+  });
+
   it('does nothing while another run holds the lock', async () => {
     const event = await newEvent('live');
     await saved(event.id, 1);

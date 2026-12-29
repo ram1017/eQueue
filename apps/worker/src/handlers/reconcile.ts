@@ -3,7 +3,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import type { BookingStatusJob, PersistBookingJob } from '@equeue/contracts';
 import { and, bookings, type DbHandle, eq, eventNotify, events, inArray, max } from '@equeue/db';
-import { type BookingLifecycleStatus, canBecome, type EventLifecycleStatus, queueKeys, RAISE_SEQ_SCRIPT } from '@equeue/domain';
+import { type BookingLifecycleStatus, canBecome, type EventLifecycleStatus, queueKeys, RAISE_SEQ_SCRIPT, REBUILD_COUNTS_SCRIPT } from '@equeue/domain';
 import { DB_HANDLE } from '../database.js';
 import { REDIS } from '../redis.js';
 import { describe } from './batch.js';
@@ -33,6 +33,8 @@ export interface ReconcileReport {
   statusFixed: number;
   /** Joins saved now (a lost `persist-booking` job). */
   persisted: number;
+  /** Events whose people-ahead counts were rebuilt (Redis lost bookings, or the line never had counts). */
+  recounted: number;
   /** Bookings of closed events ended as `left` (a lost `event-closed` job). */
   closedLeft: number;
   /** Mismatches left alone because they are most likely a change in progress (logged). */
@@ -93,6 +95,8 @@ type ActiveEvent = { id: string; status: EventLifecycleStatus; minPerPerson: num
  * 2. A join Redis accepted but Postgres never saved (lost `persist-booking`): saved from `booking:{id}`.
  * 3. A booking Redis moved on (called, served, left...) but Postgres did not (lost `booking-status`): Postgres catches up.
  * 4. A saved active booking Redis has no record of at all (Redis lost it): put back in line, in seq order.
+ * 5. The "people ahead" counts (`joined`, `front`, `gone`, each `peopleBefore`) rebuilt from every booking, after step 4
+ *    put anyone back, or once for a line that never had them.
  * Then bookings still active in closed events end as `left` (lost `event-closed`).
  */
 @Injectable()
@@ -107,7 +111,7 @@ export class ReconcileJob {
   ) {}
 
   async run(now = Date.now()): Promise<ReconcileReport> {
-    const report: ReconcileReport = { skipped: false, events: 0, restored: 0, statusFixed: 0, persisted: 0, closedLeft: 0, inconsistent: 0, failed: 0 };
+    const report: ReconcileReport = { skipped: false, events: 0, restored: 0, statusFixed: 0, persisted: 0, recounted: 0, closedLeft: 0, inconsistent: 0, failed: 0 };
     const token = randomUUID();
     const locked = await this.redis.set(RECONCILE_RULES.lockKey, token, 'EX', RECONCILE_RULES.lockTtlSec, 'NX');
     if (locked !== 'OK') return { ...report, skipped: true };
@@ -218,7 +222,46 @@ export class ReconcileJob {
         restore.push(row);
       }
     }
-    if (restore.length) await this.restore(event.id, restore, now, report);
+    const restored = restore.length ? await this.restore(event.id, restore, now, report) : 0;
+
+    // 5. The counts behind "people ahead". Bookings put back have no `peopleBefore`, and a line from before the counts
+    // existed has none at all. Otherwise the queue scripts keep them exact, and they are left alone.
+    if (restored > 0 || !(await this.redis.hexists(stats, 'counted'))) {
+      await this.rebuildCounts(event.id);
+      report.recounted++;
+    }
+  }
+
+  /** Runs REBUILD_COUNTS_SCRIPT with every booking of the event, then writes each waiting party's `peopleBefore`. */
+  private async rebuildCounts(eventId: string): Promise<void> {
+    const all = await this.dbHandle.db
+      .select({ id: bookings.id, seq: bookings.seq, partySize: bookings.partySize })
+      .from(bookings)
+      .where(eq(bookings.eventId, eventId));
+    // Active in Redis but not saved yet (a join younger than the grace period): from its Redis record.
+    const savedIds = new Set(all.map((row) => row.id));
+    const unsaved = Object.values(await this.redis.hgetall(queueKeys.userBooking(eventId))).filter((id) => !savedIds.has(id));
+    const records = await this.records(unsaved);
+    const fresh = unsaved.flatMap((id, i) => {
+      const record = records[i]!;
+      return record.seq ? [{ id, seq: Number(record.seq), partySize: Number(record.partySize) || 1 }] : [];
+    });
+    const keys = [
+      queueKeys.stats(eventId),
+      queueKeys.queue(eventId),
+      queueKeys.party(eventId),
+      queueKeys.gone(eventId),
+      queueKeys.userBooking(eventId),
+    ];
+    const args = [...all, ...fresh].flatMap((booking) => [String(booking.seq), String(booking.partySize), booking.id]);
+    const answer = (await this.redis.eval(REBUILD_COUNTS_SCRIPT, keys.length, ...keys, ...args)) as (string | number)[];
+    const pipeline = this.redis.pipeline();
+    for (let i = 0; i < answer.length; i += 2) {
+      const bookingId = String(answer[i]);
+      if (bookingId) pipeline.hset(queueKeys.booking(bookingId), 'peopleBefore', String(answer[i + 1]));
+    }
+    pipeline.publish(queueKeys.live(eventId), 'changed');
+    await pipeline.exec();
   }
 
   /** Moves a saved booking to `status` the way its lost job would have (through `called` first if that was lost too). */
@@ -231,7 +274,7 @@ export class ReconcileJob {
   }
 
   /** Redis lost these bookings: back in line by seq (the called one back in `called`), then one live update. */
-  private async restore(eventId: string, rows: SavedBooking[], now: number, report: ReportCounts) {
+  private async restore(eventId: string, rows: SavedBooking[], now: number, report: ReportCounts): Promise<number> {
     const args = rows.flatMap((row) => [
       row.status === 'called' ? 'c' : 'w',
       row.userId,
@@ -247,7 +290,7 @@ export class ReconcileJob {
       report.inconsistent += skipped;
       this.logger.warn(`reconcile: ${skipped} booking(s) of event ${eventId} not restored (person or "now serving" already taken)`);
     }
-    if (!restored.length) return;
+    if (!restored.length) return 0;
     const pipeline = this.redis.pipeline();
     for (const row of rows.filter((candidate) => restored.includes(candidate.id))) {
       pipeline.hset(queueKeys.booking(row.id), {
@@ -265,6 +308,7 @@ export class ReconcileJob {
     await pipeline.exec();
     report.restored += restored.length;
     this.logger.warn(`reconcile: restored ${restored.length} booking(s) of event ${eventId} into Redis`);
+    return restored.length;
   }
 
   /** Bookings still active in closed events end as `left`, and their "Notify me" rows go: what `event-closed` does. */

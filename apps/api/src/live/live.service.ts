@@ -161,7 +161,7 @@ export class LiveService implements BeforeApplicationShutdown {
       });
   }
 
-  /** Reads the line once for every tracker of the event here, and the console once for its hosts. */
+  /** Reads the positions once for every tracker of the event here, and the console once for its hosts. */
   private async sendAll(eventId: string): Promise<void> {
     const entry = this.watchers.get(eventId);
     if (!entry) return;
@@ -176,7 +176,11 @@ export class LiveService implements BeforeApplicationShutdown {
 
   private async sendTrackers(watchers: TrackerWatcher[]): Promise<void> {
     const eventId = watchers[0]!.context.record.eventId;
-    const state = await this.queue.liveState(eventId, 'all');
+    // One script for every tracker here: rank and running counts per booking, never the whole line.
+    const state = await this.queue.positions(
+      eventId,
+      watchers.map(({ context }) => ({ userId: context.record.userId, bookingId: context.record.id })),
+    );
     const now = Date.now();
     const summaries = watchers.map(({ context }) => toBookingSummary(context.record, context.event, state, now));
     // Active by its record, but out of the line: it just finished. Its Redis record says how.
@@ -227,5 +231,5 @@ export class LiveService implements BeforeApplicationShutdown {
 }
 
 function inLine(state: LiveState, bookingId: string): boolean {
-  return state.serving?.bookingId === bookingId || state.waiting.some((party) => party.bookingId === bookingId);
+  return state.serving?.bookingId === bookingId || state.places.has(bookingId);
 }

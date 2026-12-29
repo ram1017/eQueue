@@ -11,9 +11,23 @@ const PACE_WEIGHT = 0.3;
 /** A sample longer than this many times the pace (a break, a long talk) counts as this many. */
 const SAMPLE_CAP = 3;
 
-/** People ahead of you: the party being served now, plus every party in line before you. */
-export function peopleAhead(args: { servingPartySize: number | null; partySizesBefore: readonly number[] }): number {
-  return (args.servingPartySize ?? 0) + args.partySizesBefore.reduce((sum, size) => sum + size, 0);
+/**
+ * People ahead of you, from the line's running counts, without reading the line (exact, any line length):
+ *
+ *   people ahead = servingPartySize + peopleBefore − front − goneBefore
+ *
+ * - `peopleBefore`: everyone who had joined the event before you, fixed when you joined (`joined` at that moment).
+ * - `front`: people who have left the line from its front (called, or gone from the very front).
+ * - `goneBefore`: people who left from the middle of the line, ahead of you, that the front has not passed yet.
+ * What remains of `peopleBefore` is exactly the people still waiting ahead of you; the party being served is added on.
+ */
+export function peopleAhead(args: {
+  servingPartySize: number | null;
+  peopleBefore: number;
+  front: number;
+  goneBefore: number;
+}): number {
+  return Math.max(0, (args.servingPartySize ?? 0) + args.peopleBefore - args.front - args.goneBefore);
 }
 
 /** Minutes until your turn, rounded up; `null` while the pace is unknown. */

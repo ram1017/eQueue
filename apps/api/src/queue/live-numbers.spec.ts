@@ -8,16 +8,17 @@ const state: LiveState = {
   eventStatus: 'live',
   minPerPerson: 2,
   serving: { bookingId: 'b-serving', userId: 'u0', partySize: 2, calledAt: '2027-01-05T09:58:00.000Z' },
-  waiting: [
-    { userId: 'u1', bookingId: 'b1', partySize: 3 },
-    { userId: 'u2', bookingId: 'b2', partySize: 1 },
-    { userId: 'u3', bookingId: 'b3', partySize: 1 },
-  ],
+  // People ahead include the 2 being served (the queue's running counts work them out).
+  places: new Map([
+    ['b1', { ahead: 0, peopleAhead: 2 }],
+    ['b2', { ahead: 1, peopleAhead: 5 }],
+    ['b3', { ahead: 2, peopleAhead: 6 }],
+  ]),
 };
 
 describe('liveNumbers', () => {
-  it('counts the served party and every party size ahead for the wait', () => {
-    // 2 being served + 3 + 1 ahead = 6 people × 2 min = 12 min; be there 5 min before.
+  it('turns people ahead into the wait', () => {
+    // 6 people × 2 min = 12 min; be there 5 min before.
     expect(liveNumbers(state, 'b3', 'waiting', NOW)).toEqual({
       status: 'waiting',
       ahead: 2,
@@ -50,6 +51,11 @@ describe('liveNumbers', () => {
 
   it('gives a place but no wait while the pace is unknown', () => {
     expect(liveNumbers({ ...state, minPerPerson: null }, 'b2', 'waiting', NOW)).toMatchObject({ ahead: 1, etaMinutes: null });
+  });
+
+  it('gives a place but no wait while its people-ahead count is unknown (Redis lost it; reconcile sets it again)', () => {
+    const unknown: LiveState = { ...state, places: new Map([['b2', { ahead: 1, peopleAhead: null }]]) };
+    expect(liveNumbers(unknown, 'b2', 'waiting', NOW)).toMatchObject({ ahead: 1, etaMinutes: null, arriveBy: null });
   });
 
   it('a booking out of the line keeps the status it was given and has no numbers', () => {

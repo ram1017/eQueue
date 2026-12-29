@@ -5,16 +5,18 @@ come from the load test (`infra/load/README.md`) and the architecture's targets.
 plan when its signal fires.
 
 ## Where we are
-One API process does ~170 requests/s (one CPU core; measured on a laptop, so an AWS task is similar or slower).
-Redis and Postgres are far from their limits at that rate. The worker drains bookings faster than they arrive.
+One API process does ~170 requests/s (one CPU core; measured on a laptop, so an AWS task is similar or slower). Since
+the people-ahead counts (2026-12-29) it takes the 10,000-person rush (~167 joins/s) with every join accepted, join p95
+0.52 s. Redis and Postgres are far from their limits at that rate. The worker drains bookings faster than they arrive.
+What is already achieved, with the numbers: `docs/improvements.md`.
 
 ## The list
 | # | Change | Signal (do it when…) | Notes |
 |---|---|---|---|
-| 1 | **Constant-time "people ahead"** (finding 1 of the load test) | Before any event expects more than ~2,000 people | Each join and tracker read gets slower as the line grows. Exact for the first 50 parties, an average further back |
+| 1 | ~~Constant-time "people ahead"~~ **Done 2026-12-29** | - | Running counts in the queue scripts (`docs/architecture.md`, "People-ahead counts"): exact, the same cost at any place in line. 10,000 joins in 60 s now all get in on one API process |
 | 2 | **Run 2+ API instances** behind the load balancer | Any rush above ~150 joins/s, or API p95 over 500 ms | Already safe: every instance has its own Redis subscriber and fans out to its own SSE connections. Scale on CPU (target 60%) |
 | 3 | **SSE connections per instance** | Over ~5,000 open trackers on one instance, or memory over 70% | Each open tracker is one HTTP connection. Add instances (row 2); keep the load balancer idle timeout above the 15 s ping |
-| 4 | **Fan-out cost per live message** | Events with over ~10,000 waiting and a fast host | Each message makes every instance read the whole line once (`liveState('all')`) and compute every tracker's numbers. Then: send only "your number changed" to the people it affects, or rank ranges |
+| 4 | **Fan-out cost per live message** | Over ~5,000 open trackers per instance and a fast host | Each message costs every instance one script with a rank lookup per open tracker (no longer the whole line). Then: send only "your number changed" to the people it affects |
 | 5 | **Geo index for "near me"** | Over ~5,000 open events, or the suggestions query over 100 ms | Today it reads the 200 next events and measures distance in code. Then: PostGIS `geography` column + GiST index, or a bounding-box filter on `lat`/`lng` with a plain index first (no extension) |
 | 6 | **Search paging** | Searches returning over 50 results regularly | Keyset paging (`starts_at, id`), never OFFSET. The trigram indexes already keep the matching fast |
 | 7 | **Past bookings paging** ("Load more") | People with over 50 past bookings | Keyset on `joined_at, id` |

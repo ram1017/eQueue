@@ -10,7 +10,7 @@ while read -r id code; do
   [ -n "${id:-}" ] || continue
   # Bookings: the saved ones, plus any still only in Redis.
   { "${PG[@]}" -tA -c "select id from bookings where event_id = '$id'"; "${REDIS[@]}" hvals "ub:{$id}"; } | sort -u | sed 's/^/booking:/' | xargs -r -n 500 "${REDIS[@]}" del >/dev/null
-  "${REDIS[@]}" del "queue:{$id}" "seq:{$id}" "party:{$id}" "stats:{$id}" "called:{$id}" "ub:{$id}" "event:$code" >/dev/null
+  "${REDIS[@]}" del "queue:{$id}" "seq:{$id}" "party:{$id}" "stats:{$id}" "called:{$id}" "gone:{$id}" "ub:{$id}" "event:$code" >/dev/null
 done <<< "$events"
 # Rate-limit counters of the made-up IPs (10.x.y.z), so a second run starts fresh.
 "${REDIS[@]}" --scan --pattern 'rl:*:ip:10.*' | xargs -r -n 500 "${REDIS[@]}" del >/dev/null

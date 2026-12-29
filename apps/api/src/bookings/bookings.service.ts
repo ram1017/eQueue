@@ -70,7 +70,7 @@ export class BookingsService {
       joinedAt,
       aheadAtJoin: outcome.ahead,
     };
-    await this.queue.saveLiveBooking(bookingId, { ...record, seq: outcome.seq, aheadAtJoin: outcome.ahead });
+    await this.queue.saveLiveBooking(bookingId, { ...record, seq: outcome.seq, aheadAtJoin: outcome.ahead, peopleBefore: outcome.peopleBefore });
     // The host's console shows the new party (trackers already in line do not move: a join goes to the back).
     await this.queue.publish(event.id);
     try {
@@ -160,7 +160,9 @@ export class BookingsService {
   }
 
   async summarize(record: BookingRecord, event: Event | PublicEvent): Promise<BookingSummary> {
-    const state = isActiveBooking(record.status) ? await this.queue.liveState(record.eventId, { userId: record.userId }) : null;
+    const state = isActiveBooking(record.status)
+      ? await this.queue.positions(record.eventId, [{ userId: record.userId, bookingId: record.id }])
+      : null;
     return toBookingSummary(record, event, state, Date.now());
   }
 }

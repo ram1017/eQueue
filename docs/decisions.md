@@ -2,6 +2,7 @@
 
 | Decision | Why | Revisit when |
 |---|---|---|
+| "People ahead" from running counts kept by the queue scripts (`stats joined/front`, `gone:{eventId}`, `peopleBefore` per booking), exact; reconcile rebuilds them after a Redis loss (2026-12-29) | Owner's design. Adding up every party size in front read the line on each join and refresh (O(N²) in a rush); now each read costs the same at any place. Load test: Redis output 2.0 GB → 13.5 MB, 75% → 100% of 10,000 joins accepted | Thousands leave from the middle at once (a long `gone` list): fold it into a per-range total |
 | Reconcile job in the worker every minute (EventBridge on AWS), with ioredis in the worker; restores a saved booking only when Redis has no `booking:{id}` record at all, and leaves changes younger than 2 min to their job (`statusAt`) (2026-12-28) | A record present but missing from `ub` is an end being written right now; restoring it would put a served or departed person back in line | Repairs show up regularly in the alarms: find the cause |
 | Redis key names (and the one-line `RAISE_SEQ_SCRIPT`) live in `packages/domain/src/queue-keys.ts` (2026-12-28) | Apps never import each other; the worker must name exactly the same keys as the API | - |
 | The first join after Redis lost an event raises `seq` to the highest saved seq (2026-12-28) | Otherwise the counter restarts at 1 and new joins go ahead of everyone reconcile is about to put back | - |

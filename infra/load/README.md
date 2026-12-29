@@ -43,8 +43,24 @@ What held up: no booking was lost or duplicated (Postgres had every accepted joi
 client side still finished and were saved), the dead-letter queue stayed empty, the worker drained its queue within
 a second or two of the rush ending, and every tracker stayed connected.
 
+## Results, 2026-12-29: after the people-ahead counts (same laptop, same setup)
+The two runs below are the same rush (10,000 in 60 s, every 5th tracker open 30 s, Next every 2 s), one on the last
+commit's code and one on the new code. "Redis sent" is Redis's own `total_net_output_bytes` during the rush: the
+data the API had to receive and decode.
+
+| Code | Accepted | Join p95 / p99 | Next p95 | Redis sent | Per accepted join |
+|---|---|---|---|---|---|
+| Before (adds up the line) | 6,003 of 7,901 sent (75%; 2,050 never sent) | 47.9 s / 55.8 s | 17.5 s | 2.0 GB (2,044,298 KB) | 340 KB |
+| **After (running counts)** | **10,000 of 10,000 (100%)** | **0.52 s / 0.57 s** | **0.23 s** | **13.5 MB (13,464 KB)** | **1.3 KB** |
+
+**99.3% less** data from Redis in total (99.6% per join), and that is against a "before" run that only got 60% of
+the people in: the old cost grows with the square of the line, so all 10,000 would have cost even more.
+Join p95 is still just over the 500 ms target: that is finding 2 (one API process, one CPU core), fixed by running
+2+ instances. Before this run, `preAllocatedVUs` in `rush.js` was raised from 300 to 1,500: with 300, k6 could not
+start its virtual users fast enough and dropped 692 joins without sending them (a limit of the test tool).
+
 ### Findings
-1. **Each join and tracker read gets slower as the line grows.** `QueueService.liveState` reads everyone in front of
+1. **Fixed 2026-12-29 (see the table above). Each join and tracker read got slower as the line grew.** `QueueService.liveState` reads everyone in front of
    the person (their party sizes and booking ids) to add up "people ahead" for the wait. Person 5,000 reads ~15,000
    Redis values, so a rush costs O(N²). The CPU profile shows ~38% of the API's busy time decoding those Redis
    replies. Proposed fix: below.
@@ -56,8 +72,6 @@ a second or two of the rush ending, and every tracker stayed connected.
    (300 a minute). Server actions now forward it the same way the `/api` proxy does (`apps/web/src/lib/api/server.ts`).
    (The load test calls the API directly, so it did not hit this; reading the code for the test found it.)
 
-### Proposed fix for finding 1 (not built: changes the queue's read path)
-The number of *parties* ahead is the Redis rank: O(log N), exact. Only the *people* count (party sizes added up)
-reads the line, and it feeds just the wait estimate. Keep it exact for the first 50 parties, where the minutes matter
-most ("your turn in 4 min"); further back, use parties ahead × the average party size waiting now (a running total
-kept by the scripts). Every read is then O(log N), whatever the line's length.
+### How finding 1 was fixed
+Running counts kept by the queue scripts instead of adding up the line (owner's design): `docs/architecture.md`,
+"People-ahead counts". Each read is one small script, the same at any place in line, and the count stays exact.

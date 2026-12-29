@@ -84,7 +84,7 @@ export class EventsService {
   async hostView(row: Event): Promise<HostEvent> {
     const [[size], state] = await Promise.all([
       this.queue.queueSizes([row.id]),
-      this.queue.liveState(row.id, { first: HOST_QUEUE_LIMIT }),
+      this.queue.hostLine(row.id, HOST_QUEUE_LIMIT),
     ]);
     const { serving, waiting } = state;
     const bookingIds = [...waiting.map((party) => party.bookingId), ...(serving ? [serving.bookingId] : [])];

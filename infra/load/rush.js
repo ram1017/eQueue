@@ -36,7 +36,8 @@ export const options = {
       rate: Math.ceil(PEOPLE / RUSH_SEC),
       timeUnit: '1s',
       duration: `${RUSH_SEC}s`,
-      preAllocatedVUs: 300,
+      // Every 5th person holds a VU for WATCH_SEC: start enough up front that k6 never drops a join for lack of one.
+      preAllocatedVUs: 1500,
       maxVUs: 4000,
     },
     host: {

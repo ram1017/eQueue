@@ -23,10 +23,15 @@ echo "Seeding $PEOPLE people and event $CODE..."
 trap '[ "${KEEP:-}" = 1 ] || ./cleanup.sh' EXIT
 
 mkdir -p out
+# Bytes Redis sends to its clients (mostly the API's reads): the measured cost of reading the line.
+redis_out() { "${REDIS[@]}" info stats | tr -d '\r' | awk -F: '/^total_net_output_bytes:/ {print $2}'; }
+out_before=$(redis_out)
 docker run --rm -i --network host \
   -e API_URL="$API_URL" -e SECRET="$SECRET" -e CODE="$CODE" -e PEOPLE="$PEOPLE" \
   -e RUSH_SEC -e WATCH_EVERY -e WATCH_SEC -e NEXT_EVERY_SEC \
   grafana/k6:1.4.2 run - < rush.js 2>&1 | grep --line-buffered -v 'error="request timeout"' | tee out/last-run.txt || true
+
+out_after=$(redis_out)
 
 # After the rush: how long the worker takes to save every booking, and whether Redis and Postgres agree.
 echo "Waiting for the worker to save every booking (persist-booking queue empty)..."
@@ -44,5 +49,6 @@ saved=$("${PG[@]}" -tA -c "select count(*) from bookings where event_id = '$even
   echo "Worker drained the queue in $(( $(date +%s) - started )) s after the rush."
   echo "Bookings saved in Postgres: $saved"
   echo "Still waiting in Redis:     $("${REDIS[@]}" zcard "queue:{$event}")"
+  echo "Redis sent to clients:      $(( (out_after - out_before) / 1024 )) KB during the rush"
   echo "Dead-letter messages:       $(curl -s "http://localhost:9324/000000000000/persist-booking-dlq?$attrs" | grep -o '<Value>[0-9]*</Value>' | tr -dc '0-9\n' | paste -sd+ | bc)"
 } | tee -a out/last-run.txt

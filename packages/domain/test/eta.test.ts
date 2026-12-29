@@ -2,9 +2,21 @@ import { describe, expect, it } from "vitest";
 import { ARRIVAL_BUFFER_MINUTES, arriveBy, etaMinutes, nextPace, peopleAhead } from "../src/eta.ts";
 
 describe("peopleAhead", () => {
-  it("adds the party being served now and the parties in line before you", () => {
-    expect(peopleAhead({ servingPartySize: 2, partySizesBefore: [1, 3] })).toBe(6);
-    expect(peopleAhead({ servingPartySize: null, partySizesBefore: [] })).toBe(0);
+  // Line A(2) B(1) C(3) D(2) E(1): D joined after 6 people, E after 8.
+  it("is everyone who joined before you, less those gone from the front, plus the party being served", () => {
+    expect(peopleAhead({ servingPartySize: null, peopleBefore: 6, front: 0, goneBefore: 0 })).toBe(6);
+    // A (2) was called: gone from the front, but being served.
+    expect(peopleAhead({ servingPartySize: 2, peopleBefore: 6, front: 2, goneBefore: 0 })).toBe(6);
+  });
+
+  it("takes off people who left from the middle ahead of you", () => {
+    // C (3) left from the middle: ahead of D and E.
+    expect(peopleAhead({ servingPartySize: 2, peopleBefore: 6, front: 2, goneBefore: 3 })).toBe(3);
+    expect(peopleAhead({ servingPartySize: 2, peopleBefore: 8, front: 2, goneBefore: 3 })).toBe(5);
+  });
+
+  it("is never below zero", () => {
+    expect(peopleAhead({ servingPartySize: null, peopleBefore: 0, front: 4, goneBefore: 0 })).toBe(0);
   });
 });
 
