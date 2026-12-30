@@ -59,9 +59,12 @@ live tracker open, and the host presses Next every 2 seconds. One API process, o
 
 In rough order. Each has a signal that says "now" in `docs/scaling.md`.
 
-1. **Deploy** (separate job): API on AWS (2+ instances behind a load balancer), worker on Lambda with SQS and an EventBridge schedule for reconcile, Postgres on Neon, Redis hosting, web on Netlify; the alarms in `docs/operations.md`.
-2. **2+ API instances** for big rushes: one process tops out near 170 requests a second (join p95 0.52 s in the test, target 0.5 s). Already safe to run side by side.
-3. **Mobile app** (Expo), after the deploy.
+1. **Prototype deploy** (`docs/deploy.md`): web and API on one EC2 server behind Caddy, worker on Lambda with SQS, reconcile on an EventBridge schedule, Neon Postgres and Upstash Redis, all in Singapore. Netlify was dropped: its proxy cuts the live tracker stream.
+2. **Mobile app** (Expo), after the deploy.
+3. **Before a public launch** (parked on 2026-12-30: the prototype has only a few demo users and money is tight):
+   - Monitoring and alarms: everything in `docs/operations.md` (dead letters, API errors and slowness, reconcile stopped, Redis memory, email failures), a dashboard, and the three recovery drills on a staging copy.
+   - **2+ API instances** behind a load balancer for big rushes: one process tops out near 170 requests a second (join p95 0.52 s in the test, target 0.5 s). Already safe to run side by side.
+   - Reconcile back to every minute (every 5 minutes in the prototype, to stay in Upstash's free tier).
 4. **Fan-out per live message**: with thousands of open trackers per instance, send only to the people whose number changed.
 5. **Geo index for "near me"**: PostGIS or a bounding-box index once there are thousands of open events.
 6. **Paging**: search results and past bookings ("Load more").

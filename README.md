@@ -42,7 +42,7 @@ packages/
   domain/    pure TypeScript rules: ETA, limits, code generation
   tokens/    design tokens (theme.css), shared by web and mobile
 infra/       docker-compose, deployment config, load tests
-docs/        architecture, decisions, improvements (achieved + next), scaling, operations, dev log, Claude Code guide
+docs/        architecture, decisions, deploy guide, improvements (achieved + next), scaling, operations, dev log, Claude Code guide
   ui/        equeue-ui-reference.html (UI design reference)
 .claude/     settings, skills, subagents for Claude Code
 ```

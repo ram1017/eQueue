@@ -1,5 +1,9 @@
 # Operations: monitoring and alarms
 
+> **Parked (2026-12-30) until a public launch.** The first deploy is a prototype for demos with a handful of users
+> (`docs/deploy.md`), so none of this is set up yet; only an AWS cost alert is. It stays here, ready: see "Before a public launch"
+> in `docs/improvements.md`.
+
 What to watch in production, and the alarms to create when we deploy (AWS CloudWatch unless noted). Each alarm says
 what it means and what to do first. Wire them in the deploy step; nothing here is created by code.
 

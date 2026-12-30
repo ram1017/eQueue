@@ -6,6 +6,30 @@ Entry template: **Built** · **New ideas** · **Challenges and fixes** · **Deci
 
 ---
 
+## 2026-12-30 · Deploy guide for the prototype; monitoring parked
+
+### Built
+- **`docs/deploy.md`**: step by step, in the order to do it: Neon, Upstash, AWS basics (cost alert), SQS, IAM role, the EC2 server (Caddy, web, API as services), the Lambda worker, the reconcile schedule, an end-to-end check, updates, pausing and removing.
+- **Your choices:** web and API on one EC2 server (not Netlify), Upstash for Redis, everything in Singapore.
+- **No code change was needed.** Checked: the worker packages for Lambda (66 MB, all five handlers load); the web app has no routes of its own under `/api`, so Caddy can send `/api/*` straight to the API; the API already trusts exactly one proxy (Caddy), so per-network limits see the visitor's real IP.
+- **Monitoring and alarms parked** until a public launch: a note at the top of `docs/operations.md`, and a "Before a public launch" list in `docs/improvements.md`.
+
+### New ideas
+- **Reverse proxy (Caddy):** one program on the server that answers on ports 80/443, gets the HTTPS certificate by itself, and passes each request to the right app: `/api/*` to the API, everything else to the web app. To the browser it's one site, so the login cookie and the live stream behave as in development.
+- **systemd service:** Linux's way to keep a program running: it starts it at boot and restarts it if it crashes.
+- **IAM role:** permissions given to a machine instead of keys in a file. The server may send to the four queues and nothing else.
+- **Pooled vs direct database URL:** the pooled one shares a few real Postgres connections among many clients (right for the API and Lambda); migrations need the direct one.
+
+### Challenges and fixes
+- **Netlify would have broken the live tracker:** its proxy buffers or cuts long-open streams (SSE), and the production cookie (`__Host-sid`) can't be shared with a separate API domain. One server behind Caddy avoids both with no code change.
+- **Neon has no Mumbai region**, so everything goes to Singapore. The API's many database calls per request stay ~1 ms; visitors pay ~60 ms once.
+- **Upstash's free tier (500K commands a month):** reconcile runs every 5 minutes instead of every minute.
+
+### Your next steps
+- Follow `docs/deploy.md` from step 1. Ask me at any step that doesn't match what you see in a console.
+
+---
+
 ## 2026-12-29 · "People ahead" from running counts (your design): 10,000-person rush passes
 
 ### Built
