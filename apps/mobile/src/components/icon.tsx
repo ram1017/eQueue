@@ -21,6 +21,7 @@ const PATHS = {
       <Path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" />
     </>
   ),
+  logout: <Path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l4-4-4-4M14 12H4" />,
 } as const;
 
 export type IconName = keyof typeof PATHS;

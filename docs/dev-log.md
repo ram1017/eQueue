@@ -6,6 +6,55 @@ Entry template: **Built** · **New ideas** · **Challenges and fixes** · **Deci
 
 ---
 
+## 2026-12-31 · Mobile sign-in made exactly like the web
+
+### Built
+- **The three sign-in screens now match the web**, checked by measuring both at the same phone sizes: spacing, both green lights, text weights, the lime ring on the field, the card's shadow. Tab labels and icons got the web's size and weight too.
+- In development, the Expo terminal now says which address did not answer and asks whether `pnpm dev` is running.
+
+### New ideas
+- **Free space shared by two rows:** the web page is a grid whose two halves split the spare height. In React Native, two boxes with `grow` do the same.
+- **Blur without blur:** React Native has no blur that works on every phone, so the lights are drawn as gradients that fade the way a blur does (`src/features/auth/soft-disc.ts`).
+
+### Challenges and fixes
+- **"Can't reach eQueue" on the phone:** `pnpm dev` was stopped at that moment. The mobile app needs both running: `pnpm dev` and `pnpm --filter mobile start`.
+- **Tapping a field could close the keyboard** (phone only). The focus ring's shadow was added on focus, and NativeWind rebuilds everything inside a box when that happens. Now the shadow is always there and only changes color.
+- **The gradient and glow would not have shown on a phone,** though the browser looked right: NativeWind passed only one of the two colors. Found by running its phone code directly; the colors now arrive another way (`theme-colors.ts`).
+
+### Your next steps
+- Reload the app in Expo Go (press `r` in its terminal) and compare it with the web.
+
+---
+
+## 2026-12-31 · Sign-in for the phone app, step 2: the screens
+
+### Built
+- **Three screens like the web's:** email, 6-digit code (paste, resend timer, wrong-code shake) and name for new people. **Log out** is on the Me tab.
+- **The session on the phone** (`apps/mobile/src/lib/auth/`): saved in the phone's encrypted storage, so you stay signed in after closing the app, also offline. When the API refuses the token, the app goes back to sign-in by itself.
+- **API calls** (`src/lib/api/client.ts`): send the token, never cookies, and give up after 15 seconds.
+- **Checks:** 38 mobile tests, lint and types; Android and iOS bundle; the whole flow clicked through in a temporary browser build against a real local API. **Not yet run on a real phone.**
+
+### New ideas
+- **expo-secure-store:** encrypted storage on the phone (Keychain on iPhone, Keystore on Android). Ordinary app storage is plain text.
+- **Protected routes:** the root layout says which screens each person may see (signed out, no name yet, signed in). When that changes, expo-router moves to the right screen; no screen has to redirect.
+- **A phone's "localhost" is the phone itself.** In development the app asks Expo for your computer's address and calls the web app there (`http://<computer>:3000/api`), which passes the call to the API.
+
+### Challenges and fixes
+- **Timers stop while you are in your mail app reading the code**, so a counting timer would be wrong on return. The resend timer compares with the clock instead.
+- **Gradient text does not exist in React Native.** "Keep the moment." is drawn as SVG with the theme's colors. It vanished on the code screen at first, because two screens used the same gradient name; each now has its own.
+- **A slow save could bring a session back after logging out.** Saves now run one at a time, in order.
+
+### Decisions to review
+- The short error texts and error class are copied from the web, because apps cannot import each other.
+- The sign-in screen shows its field ready (lime ring) but opens the keyboard only when tapped; the code and name screens open it at once.
+- A real app build needs `EXPO_PUBLIC_API_URL` (e.g. `https://your-domain/api`). Development needs nothing.
+
+### Your next steps
+- Try it on your phone: `pnpm dev` in one terminal, `pnpm --filter mobile start` in another, same Wi-Fi, scan the QR with Expo Go.
+- Look at: the gradient heading, the glow, the keyboard not covering the button, and staying signed in after closing the app.
+
+---
+
 ## 2026-12-31 · Sign-in for the phone app, step 1: the API
 
 ### Built

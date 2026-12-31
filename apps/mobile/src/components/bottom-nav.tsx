@@ -41,9 +41,9 @@ export function BottomNav({ state, emitter, navigateToTab, insets }: BottomTabBa
                     <Icon name={item.icon} className="text-ink" />
                   </View>
                 ) : (
-                  <Icon name={item.icon} className={active ? "text-lime" : "text-muted"} />
+                  <Icon name={item.icon} className={active ? "scale-110 text-lime" : "scale-100 text-muted"} />
                 )}
-                <Text className={`font-body-bold text-xs ${active ? "text-lime" : "text-muted"}`}>{item.label}</Text>
+                <Text className={`font-body-semibold text-[0.7rem] leading-normal ${active ? "text-lime" : "text-muted"}`}>{item.label}</Text>
               </Pressable>
             );
           })}

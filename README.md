@@ -35,7 +35,7 @@ apps/
   web/       Next.js app (customer and host screens)
   api/       NestJS API
   worker/    background jobs (persist booking, ETA update, sweeps)
-  mobile/    Expo app (shell with five tabs; screens to come)
+  mobile/    Expo app (sign-in and five tabs; other screens to come)
 packages/
   db/        Drizzle schema, migrations, client
   contracts/ zod schemas and shared types (API contract)
