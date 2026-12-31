@@ -6,6 +6,54 @@ Entry template: **Built** · **New ideas** · **Challenges and fixes** · **Deci
 
 ---
 
+## 2026-12-31 · Mobile: the event page
+
+### Built
+- **The real event page**, the same as the web's: stage, numbers, details, and the one thing to do (join, Notify me, open my place, or closed).
+- **Your chosen motion:** the page slides in, the two numbers rise one after the other, the join card comes up from below. The number rolls and small bars light up as your group grows. The button fills with lime, ticks "You're in", then opens your place.
+- It opens **inside the tabs**, so the top bar, bottom bar and "+" stay in place, like on the web.
+- The page shell (glass top bar, scrolling, footer) moved out of Home into `src/components/app-page.tsx`, so both pages share it.
+
+### New ideas
+- **One clock for the entrance** (`src/features/event/entrance.tsx`): every moving part reads the same running time and works out its own position from it, so they always stay in step.
+- **A tab without a button:** the event page is a screen of the tab navigator that the bar does not list. That is how it keeps the bars.
+
+### Challenges and fixes
+- **Tabs keep their screens.** An entrance that runs "when the page first appears" would run only once, so it runs on each visit and resets out of sight.
+- **Leaving while joining:** the place is still taken, but the app no longer jumps to it if you have gone somewhere else.
+- **The group number could lie:** typing 99 showed 99 but would have booked the limit. On a phone, tapping Join does not leave the field first. What shows is now what is booked.
+
+### Decisions to review
+- **A paused event** says "Paused" in the app. The web says "Finished" above a working Join button, which is a bug there (`apps/web/src/features/event/view-model.ts` has no case for `paused`). Not fixed yet.
+- An unknown code says "Event not found" with a button back to Home.
+
+### Your next steps
+- Press `r` in the Expo terminal, open an event from Home (a card, or by code) and join it. Check the motion, and that the keyboard does not cover the number field.
+
+## 2026-12-31 · Mobile: the live connection
+
+### Built
+- **The app can now follow a booking live**, through the same route as the web (`GET /bookings/:id/live`). No API, database or package change.
+- It connects again when the connection drops (after 1 s, then 2 s, 4 s… up to 30 s), closes when the app goes to the background or you leave the screen, and catches up when you return.
+- **Tap a ticket on Home to try it.** The page shows plain live numbers for now; the real tracker replaces it.
+- Tests for all of it, plus one API test that the live route accepts the app's token.
+
+### New ideas
+- **Server-Sent Events (SSE):** one answer that never finishes. The server keeps adding small text messages to it. Browsers read these with `EventSource`; phones have nothing for it, so `src/lib/live/sse.ts` does the reading.
+- **Expo's `fetch`:** hands over an answer piece by piece while it arrives. A piece can end in the middle of a message, or even of a letter, so the reader keeps the unfinished part until the rest comes.
+- **Silence means dead:** a phone that moves from Wi-Fi to mobile data is often not told that the old connection died. The API pings every 15 s, so after 40 s without anything the app gives up and connects again.
+
+### Challenges and fixes
+- **The app's 15-second time limit would have cut the stream.** It now covers only the wait for the answer to start.
+- **Late messages:** something can still arrive on a connection that was just closed. Only the newest connection is listened to.
+
+### Decisions to review
+- This works only while the app is open. Telling someone whose app is closed needs push notifications.
+- Leaving the screen closes the stream, so a phone holds at most one.
+
+### Your next steps
+- With `pnpm dev` and `pnpm --filter mobile start` running, open a ticket on your phone and press Next on the web's host console. The number should change at once. Then switch Wi-Fi off and on, and put the app in the background and come back.
+
 ## 2026-12-31 · Mobile: white flash fixed, glass bars, events near me
 
 ### Built

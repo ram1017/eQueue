@@ -56,7 +56,6 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerShown: false, animation: "fade" }}>
         <Stack.Protected guard={stage === "app"}>
           <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="e/[code]" />
           <Stack.Screen name="queue/[id]" />
           <Stack.Screen name="events/new" />
           <Stack.Screen name="info/[page]" />

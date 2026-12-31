@@ -18,6 +18,10 @@ type ButtonProps = {
   icon?: IconName;
   /** Working: a fill sweeps across and a ring spins. The button stays full colour, not faded like disabled. */
   loading?: boolean;
+  /** Just finished: the fill completes and a check shows. Pair it with past-tense text. */
+  done?: boolean;
+  /** For a button that switches something on and off: whether it is on. */
+  pressed?: boolean;
   disabled?: boolean;
   /** Place in its row, e.g. `flex-1`. */
   className?: string;
@@ -30,6 +34,8 @@ export function Button({
   variant = "lime",
   icon,
   loading = false,
+  done = false,
+  pressed,
   disabled = false,
   className = "",
 }: ButtonProps) {
@@ -41,11 +47,14 @@ export function Button({
       disabled={disabled || loading}
       aria-disabled={disabled || loading}
       aria-busy={loading}
+      aria-selected={pressed}
       className={`rounded-full active:scale-[0.97] ${look.edge} ${disabled ? `opacity-45 ${look.off}` : `opacity-100 ${look.glow}`} ${className}`}
     >
       <View className={`min-h-12 flex-row items-center justify-center gap-2 overflow-hidden rounded-full px-6 ${look.box}`}>
-        {loading && <BusyFill className={look.fill} />}
-        {loading ? <Spinner className={look.ring} /> : icon && <Icon name={icon} size={20} className={look.text} />}
+        {(loading || done) && <BusyFill done={done} className={look.fill} />}
+        {loading && <Spinner className={look.ring} />}
+        {done && !loading && <Icon name="check" size={20} className={look.text} />}
+        {!loading && !done && icon && <Icon name={icon} size={20} className={look.text} />}
         <Text className={`font-body-semibold text-base ${look.text}`}>{children}</Text>
       </View>
     </Pressable>
@@ -53,11 +62,11 @@ export function Button({
 }
 
 /** Rushes, then creeps towards the end until the work is done (the web's `progress-fill`). */
-function BusyFill({ className }: { className: string }) {
-  const progress = useSharedValue(0);
+function BusyFill({ done, className }: { done: boolean; className: string }) {
+  const progress = useSharedValue(done ? 1 : 0);
   useEffect(() => {
-    progress.set(withTiming(0.92, { duration: 3000, easing: Easing.bezier(0.1, 0.75, 0.3, 1) }));
-  }, [progress]);
+    progress.set(done ? withTiming(1, { duration: 300 }) : withTiming(0.92, { duration: 3000, easing: Easing.bezier(0.1, 0.75, 0.3, 1) }));
+  }, [done, progress]);
   const grow = useAnimatedStyle(() => ({ width: `${progress.get() * 100}%` }));
 
   return (

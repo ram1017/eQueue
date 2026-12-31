@@ -243,6 +243,24 @@ describe('live: start, next and the tracker stream (e2e)', () => {
       expect(res.body.code).toBe('BOOKING_NOT_FOUND');
     });
 
+    it("opens for the phone app's token, and refuses a made-up one", async () => {
+      const event = await openEvent();
+      const a = await joined(event.code);
+      const url = `${baseUrl}/bookings/${a.booking.id}/live`;
+      // The app sends the same session token the web keeps in its cookie, as a header.
+      const token = a.cookie.replace('sid=', '');
+      expect((await fetch(url, { headers: { authorization: 'Bearer made-up' } })).status).toBe(401);
+
+      const controller = new AbortController();
+      const response = await fetch(url, { headers: { authorization: `Bearer ${token}` }, signal: controller.signal });
+      try {
+        expect(response.status).toBe(200);
+        expect(await bookingEvents(response)()).toMatchObject({ id: a.booking.id, status: 'waiting', ahead: 0 });
+      } finally {
+        controller.abort();
+      }
+    });
+
     it('sends the booking now, then each change, and ends once it is served', { timeout: 15_000 }, async () => {
       const event = await openEvent();
       await joined(event.code);

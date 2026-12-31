@@ -1,4 +1,5 @@
 import Constants from "expo-constants";
+import { fetch } from "expo/fetch";
 import * as SecureStore from "expo-secure-store";
 import { useSyncExternalStore } from "react";
 import { apiBaseUrl } from "@/lib/api/base-url";
@@ -22,6 +23,8 @@ export const api = createApi({
     return state.status === "signed-in" ? state.token : null;
   },
   onTokenRefused: (token) => void session.signOut(token),
+  // Expo's fetch can read an answer while it is still arriving, which the live updates need; React Native's cannot.
+  fetchFn: fetch,
 });
 
 export function useSession(): SessionState {

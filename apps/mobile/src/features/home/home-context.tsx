@@ -13,6 +13,8 @@ type HomeData = {
   pill: PillMotion;
   /** Each tab's scrolling content (Upcoming, Search, Activity), for the glass bars over it. */
   glass: readonly GlassTarget[];
+  /** The same for the event page, which opens inside the tabs. */
+  eventGlass: GlassTarget;
 };
 
 const HomeContext = createContext<HomeData | null>(null);
@@ -26,6 +28,7 @@ export function HomeProvider({ children }: { children: ReactNode }) {
     upcoming: createLoader(() => api.getMyBookings("upcoming")),
     discover: createDiscover({ load: api.getDiscoverEvents, locate }),
     glass: HOME_TABS.map((): GlassTarget => createRef()),
+    eventGlass: createRef() as GlassTarget,
   }));
   const pill = usePillMotion();
   const value = useMemo(() => ({ ...data, pill }), [data, pill]);

@@ -2,6 +2,7 @@
 
 | Decision | Why | Revisit when |
 |---|---|---|
+| Mobile live updates: our own small SSE reader on Expo's `fetch`; no SSE library, no polling (2026-12-31) | Owner's choice. Same live route as the web, instant, nothing extra to keep working with each Expo update | Alerts are needed while the app is closed (push notifications) |
 | Phone app signs in with a bearer token that opens a row in `sessions`, from its own route `POST /auth/app/verify`; not JWTs (2026-12-31) | Owner's choice. Sign-out works at once; no migration, signing key or refresh code; the web's answer never carries a token | Another service must check tokens without asking our database |
 | Mobile: Expo SDK 58 + NativeWind 5 rc.2 with `react-native-css` rc.2, both pinned; `theme.css` imported directly, no JS copy of the colors (2026-12-31) | NativeWind 5 reads Tailwind v4 themes, so there is one color file. NativeWind names engine rc.1, but rc.1 cannot compile our stylesheet with Expo's CSS compiler; rc.2 fixes that | NativeWind 5 is stable: move to it and drop the pins |
 | Mobile looks like the web, with two differences: the event page's animations and the sliding tab highlight (2026-12-31) | Owner's choice after two mockups | - |

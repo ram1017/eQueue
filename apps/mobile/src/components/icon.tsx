@@ -21,6 +21,7 @@ const PATHS = {
       <Path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" />
     </>
   ),
+  check: <Path d="m5 12.5 4.5 4.5L19 7" />,
   plus: <Path d="M12 5v14M5 12h14" />,
   "chevron-left": <Path d="m15 6-6 6 6 6" />,
   ticket: (
