@@ -6,6 +6,28 @@ Entry template: **Built** · **New ideas** · **Challenges and fixes** · **Deci
 
 ---
 
+## 2026-12-30 · Deploy guide moved to Mumbai; roles from CloudShell
+
+### Built
+- **`docs/deploy.md` updated:** EC2, SQS, Lambda, EventBridge and Upstash now in **Mumbai** (`ap-south-1`); Neon stays in **Singapore**. Step 3 drops the IAM user; step 5 creates both roles (`equeue-server`, `equeue-worker`) with CloudShell commands; step 7b just reuses `equeue-worker`.
+- Decisions and improvements docs updated to match. No code change.
+
+### New ideas
+- **AWS "project":** a new AWS account is now a project fixed to one region chosen from your address (India: Mumbai). The console shows no region selector, and a built-in policy blocks other regions.
+- **CloudShell:** a terminal in the browser, already signed in to your account, with the `aws` command installed.
+- **Instance profile:** the wrapper that lets an EC2 server wear an IAM role.
+
+### Challenges and fixes
+- **No region selector in the console:** the project is locked to Mumbai. Unlocking ("advanced features") can't be undone and removes the free plan's spend limits, so we stay in Mumbai.
+- **Searching "IAM" opens the Projects page:** the roles are created from CloudShell instead; the project's guardrails don't block creating roles.
+- **Neon has no Mumbai region:** Postgres stays in Singapore, ~60 ms per call (~0.1-0.25 s per page). Redis, used on every join, moves next to the API in Mumbai. If it feels slow, a Mumbai Postgres (e.g. Supabase) needs only a new `DATABASE_URL`.
+
+### Your next steps
+- Recreate Upstash in Mumbai if it was made elsewhere (it is empty).
+- Run the step 5 commands in CloudShell; if any says `AccessDenied`, send me the message.
+
+---
+
 ## 2026-12-30 · Deploy guide for the prototype; monitoring parked
 
 ### Built

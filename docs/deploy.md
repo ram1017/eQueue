@@ -1,4 +1,4 @@
-# Deploy: the prototype on AWS (Singapore)
+# Deploy: the prototype on AWS (Mumbai)
 
 A cheap, simple setup for showing eQueue to people, not yet for the public. Chosen 2026-12-30:
 - **One EC2 server** runs the web app (Next.js) and the API (NestJS) behind Caddy (free automatic HTTPS), on one domain.
@@ -6,8 +6,12 @@ A cheap, simple setup for showing eQueue to people, not yet for the public. Chos
   code change. (Netlify was dropped: its proxy buffers or cuts the tracker's live stream.)
 - **Upstash** for Redis (free tier), **Neon** for Postgres (free tier), **SQS + Lambda** for the worker, an
   **EventBridge schedule** for the reconcile job.
-- **Everything in Singapore** (`ap-southeast-1`): Neon has no Mumbai region, and the API talks to Postgres and Redis
-  several times per request, so they must be close to it. Visitors in India add ~60 ms once per page.
+- **AWS and Redis in Mumbai** (`ap-south-1`), **Postgres in Singapore**. A new AWS account is a "project" locked to one
+  region picked from your address (India gets Mumbai); unlocking others is irreversible and removes the free plan's spend
+  limits, so we stay in Mumbai. Neon has no Mumbai region, so Neon stays in Singapore: each Postgres call adds ~60 ms
+  each way, a few per page (~0.1-0.25 s), fine for a prototype; most writes happen in the background (Lambda). Redis,
+  used on every join and tracker update, sits next to the API in Mumbai. If pages feel slow later, move Postgres to a
+  Mumbai provider (e.g. Supabase): only `DATABASE_URL` changes.
 - **Monitoring and alarms are parked** until a public launch (`docs/operations.md`). Step 3 still sets a cost alert.
 
 You do every step in the providers' consoles and on the server; nothing here is run by Claude (rules: no production
@@ -43,7 +47,8 @@ EventBridge, every 5 min ──► Lambda reconcile ──► Upstash + Neon
 ---
 
 ## Step 1: Neon (Postgres)
-1. neon.com → **New project**. Postgres 17, region **AWS Asia Pacific (Singapore)**. The region can never change.
+1. neon.com → **New project**. Postgres 17, region **AWS Asia Pacific (Singapore)**, the closest to Mumbai. The
+   region can never change.
 2. **Connect** → copy two connection strings (both include `?sslmode=require`):
    - **Pooled** (host contains `-pooler`): this is `DATABASE_URL` for the API and the worker.
    - **Direct** (turn "Connection pooling" off): this is `DATABASE_URL_DIRECT`, for migrations only.
@@ -56,17 +61,20 @@ EventBridge, every 5 min ──► Lambda reconcile ──► Upstash + Neon
    second longer.
 
 ## Step 2: Upstash (Redis)
-1. console.upstash.com → **Create Database** → Redis. Region **AWS ap-southeast-1 (Singapore)**, TLS on.
+1. console.upstash.com → **Create Database** → Redis. Region **AWS ap-south-1 (Mumbai)**, TLS on. If you already made
+   one in another region, delete it and create it again (it is empty).
 2. In the database's settings make sure **Eviction is OFF**. With eviction on, Redis may throw away queue keys when
    full; eQueue needs it to refuse instead.
 3. Copy the `rediss://default:…@….upstash.io:6379` URL: this is `REDIS_URL`.
 4. The free tier is 500K commands a month. A quiet prototype uses far less; the **Usage** tab shows it.
 
 ## Step 3: AWS account basics
-1. Top right of the console: region **Asia Pacific (Singapore) ap-southeast-1**. Every step below happens there.
-2. **Billing → Budgets → Create budget** → monthly cost budget, $10, email alert at 80%. This is a cost guard, not app
+1. Region: your account is locked to **Asia Pacific (Mumbai) ap-south-1**, so every AWS step below happens there
+   (the console has no region selector until advanced features are turned on; leave them off).
+2. **Manage billing → Budgets → Create budget** → monthly cost budget, $10, email alert at 80%. This is a cost guard, not app
    monitoring: it tells you before a forgotten resource eats the credits.
-3. Turn on MFA for the root user, and use an IAM user (or IAM Identity Center) for daily work.
+3. Turn on MFA for your sign-in. No IAM user is needed: the project's **Manage team** page handles sign-in, and the
+   app itself uses two roles (step 5), never AWS keys.
 
 ## Step 4: SQS queues
 Create the 4 dead-letter queues first, then the 4 job queues that point at them. All **Standard** queues.
@@ -76,28 +84,41 @@ Create the 4 dead-letter queues first, then the 4 job queues that point at them.
 | `persist-booking-dlq`, `booking-status-dlq`, `event-closed-dlq`, `notify-queue-open-dlq` | Message retention 14 days |
 | `persist-booking`, `booking-status`, `event-closed`, `notify-queue-open` | Visibility timeout **180 s**, retention 4 days, **Dead-letter queue: enabled**, the matching `-dlq`, **Maximum receives 5** |
 
-Copy the 4 job queue URLs, e.g. `https://sqs.ap-southeast-1.amazonaws.com/123456789012/persist-booking`.
+Copy the 4 job queue URLs, e.g. `https://sqs.ap-south-1.amazonaws.com/123456789012/persist-booking`.
 
-## Step 5: IAM role for the server
-The API sends jobs to SQS with the server's own role: no AWS keys in any file.
-1. **IAM → Roles → Create role** → trusted entity **AWS service → EC2** → skip the managed policies → name `equeue-server`.
-2. Open the role → **Add permissions → Create inline policy** → JSON (put your account id in):
-   ```json
-   {
-     "Version": "2012-10-17",
-     "Statement": [{
-       "Effect": "Allow",
-       "Action": "sqs:SendMessage",
-       "Resource": [
-         "arn:aws:sqs:ap-southeast-1:123456789012:persist-booking",
-         "arn:aws:sqs:ap-southeast-1:123456789012:booking-status",
-         "arn:aws:sqs:ap-southeast-1:123456789012:event-closed",
-         "arn:aws:sqs:ap-southeast-1:123456789012:notify-queue-open"
-       ]
-     }]
-   }
-   ```
-   Name it `send-jobs`.
+## Step 5: Two IAM roles (in CloudShell)
+A role is a permission badge a server or function wears, so no AWS keys go in any file:
+- `equeue-server` (the EC2 server): may only send jobs to the 4 queues.
+- `equeue-worker` (the Lambda functions): may write logs and read its queues.
+
+In a project account, searching "IAM" in the console opens the Projects page, so create the roles from **CloudShell**
+(button at the bottom left of the console: a terminal already signed in to your account). Paste:
+```bash
+ACCT=$(aws sts get-caller-identity --query Account --output text)
+REGION=ap-south-1
+
+# Role for the EC2 server: may only send jobs to the 4 queues
+aws iam create-role --role-name equeue-server --assume-role-policy-document \
+  '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"ec2.amazonaws.com"},"Action":"sts:AssumeRole"}]}'
+aws iam put-role-policy --role-name equeue-server --policy-name send-jobs --policy-document \
+  "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"sqs:SendMessage\",\"Resource\":[\"arn:aws:sqs:$REGION:$ACCT:persist-booking\",\"arn:aws:sqs:$REGION:$ACCT:booking-status\",\"arn:aws:sqs:$REGION:$ACCT:event-closed\",\"arn:aws:sqs:$REGION:$ACCT:notify-queue-open\"]}]}"
+aws iam create-instance-profile --instance-profile-name equeue-server
+aws iam add-role-to-instance-profile --instance-profile-name equeue-server --role-name equeue-server
+
+# Role for the Lambda worker: write logs, read its SQS queues
+aws iam create-role --role-name equeue-worker --assume-role-policy-document \
+  '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}'
+aws iam attach-role-policy --role-name equeue-worker \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+aws iam attach-role-policy --role-name equeue-worker \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaSQSQueueExecutionRole
+
+# Check: both names should be listed
+aws iam list-roles --query "Roles[?starts_with(RoleName,'equeue')].RoleName"
+```
+The queue names must match step 4; the queues may be created before or after. If a command fails with
+`AccessDenied`, stop and note the message: the free plan blocks that action, and the fallback is the Lambda console's
+own "create a new role" option plus an access key for the server.
 
 ## Step 6: The EC2 server (web + API)
 ### 6a. Launch it
@@ -151,11 +172,11 @@ AUTH_SECRET=<output of: openssl rand -base64 32>
 WEB_ORIGINS=https://queue.example.com
 RESEND_API_KEY=<re_…>
 EMAIL_FROM=eQueue <noreply@example.com>
-AWS_REGION=ap-southeast-1
-SQS_PERSIST_BOOKING_URL=https://sqs.ap-southeast-1.amazonaws.com/<account-id>/persist-booking
-SQS_BOOKING_STATUS_URL=https://sqs.ap-southeast-1.amazonaws.com/<account-id>/booking-status
-SQS_EVENT_CLOSED_URL=https://sqs.ap-southeast-1.amazonaws.com/<account-id>/event-closed
-SQS_NOTIFY_QUEUE_OPEN_URL=https://sqs.ap-southeast-1.amazonaws.com/<account-id>/notify-queue-open
+AWS_REGION=ap-south-1
+SQS_PERSIST_BOOKING_URL=https://sqs.ap-south-1.amazonaws.com/<account-id>/persist-booking
+SQS_BOOKING_STATUS_URL=https://sqs.ap-south-1.amazonaws.com/<account-id>/booking-status
+SQS_EVENT_CLOSED_URL=https://sqs.ap-south-1.amazonaws.com/<account-id>/event-closed
+SQS_NOTIFY_QUEUE_OPEN_URL=https://sqs.ap-south-1.amazonaws.com/<account-id>/notify-queue-open
 ```
 The API refuses to start in production without a Resend key, with a `resend.dev` sender, or with local queue URLs: a
 wrong value shows up as a clear message in its log, not as a half-working site.
@@ -237,12 +258,11 @@ pnpm --config.node-linker=hoisted --filter worker deploy --prod /tmp/equeue-work
 unzipped (the limit is 250 MB).
 
 ### 7b. A role for the functions
-**IAM → Roles → Create role** → **AWS service → Lambda** → attach `AWSLambdaBasicExecutionRole` and
-`AWSLambdaSQSQueueExecutionRole` → name `equeue-worker`.
+Already made in step 5 (`equeue-worker`).
 
 ### 7c. Five functions from the same zip
 **Lambda → Create function** five times: runtime **the newest Node.js** offered (24.x or newer), architecture
-**arm64**, existing role `equeue-worker`. Then on each: **Upload from → .zip file** (`equeue-worker.zip`), and under
+**arm64**, **Change default execution role → Use an existing role** → `equeue-worker`. Then on each: **Upload from → .zip file** (`equeue-worker.zip`), and under
 **Runtime settings → Edit** set the handler:
 
 | Function | Handler | Timeout | Trigger |

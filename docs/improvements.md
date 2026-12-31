@@ -59,7 +59,7 @@ live tracker open, and the host presses Next every 2 seconds. One API process, o
 
 In rough order. Each has a signal that says "now" in `docs/scaling.md`.
 
-1. **Prototype deploy** (`docs/deploy.md`): web and API on one EC2 server behind Caddy, worker on Lambda with SQS, reconcile on an EventBridge schedule, Neon Postgres and Upstash Redis, all in Singapore. Netlify was dropped: its proxy cuts the live tracker stream.
+1. **Prototype deploy** (`docs/deploy.md`): web and API on one EC2 server behind Caddy, worker on Lambda with SQS, reconcile on an EventBridge schedule, Upstash Redis, all in Mumbai, and Neon Postgres in Singapore (Neon has no Mumbai region). Netlify was dropped: its proxy cuts the live tracker stream.
 2. **Mobile app** (Expo), after the deploy.
 3. **Before a public launch** (parked on 2026-12-30: the prototype has only a few demo users and money is tight):
    - Monitoring and alarms: everything in `docs/operations.md` (dead letters, API errors and slowness, reconcile stopped, Redis memory, email failures), a dashboard, and the three recovery drills on a staging copy.
