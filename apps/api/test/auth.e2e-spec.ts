@@ -1,6 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { inArray, type DbHandle, users } from '@equeue/db';
+import { AppSessionSchema } from '@equeue/contracts';
+import { eq, inArray, type DbHandle, sessions, users } from '@equeue/db';
 import { OTP_MAX_TRIES, OTP_SEND_LIMITS, parseEmail } from '@equeue/domain';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
@@ -221,6 +222,76 @@ describe('auth (e2e)', () => {
       const { cookie } = await signIn();
       await request(server).post('/auth/logout').set('Cookie', cookie).expect(204);
       await request(server).get('/me').set('Cookie', cookie).expect(401);
+    });
+  });
+
+  describe('phone app: POST /auth/app/verify and the bearer token', () => {
+    const appVerify = (email: string, code: string) => request(server).post('/auth/app/verify').send({ email, code });
+    const me = (token: string) => request(server).get('/me').set('Authorization', `Bearer ${token}`);
+
+    async function appSignIn(address = newEmail()) {
+      await send(address).expect(200);
+      const res = await appVerify(address, codeFor(address)).expect(200);
+      return { res, ...AppSessionSchema.parse(res.body) };
+    }
+
+    it('answers with a token and Me, and sets no cookie', async () => {
+      const { res, me: person } = await appSignIn();
+      expect(person).toMatchObject({ name: null, verified: true });
+      expect(res.get('Set-Cookie')).toBeUndefined();
+    });
+
+    it('the token signs in reads and writes', async () => {
+      const { token, me: person } = await appSignIn();
+      await me(token).expect(200).expect(person);
+      const res = await request(server).put('/me').set('Authorization', `Bearer ${token}`).send({ name: 'Asha' }).expect(200);
+      expect(res.body).toMatchObject({ id: person.id, name: 'Asha' });
+    });
+
+    it('is the same person as on the web', async () => {
+      const address = newEmail();
+      const web = await signIn(address);
+      await forgetCode(address);
+      const { me: person } = await appSignIn(address);
+      expect(person.id).toBe(web.body.id);
+    });
+
+    it('a wrong code gives no token and counts down the tries', async () => {
+      const address = newEmail();
+      await send(address).expect(200);
+      const res = await appVerify(address, wrong(codeFor(address))).expect(401);
+      expect(res.body).toMatchObject({ code: 'OTP_INVALID', triesLeft: OTP_MAX_TRIES - 1 });
+      expect(res.body).not.toHaveProperty('token');
+    });
+
+    it.each(['Bearer', 'Bearer made-up', `Bearer ${'A'.repeat(43)}`, 'Bearer two parts'])(
+      'refuses the header %j with 401 UNAUTHENTICATED',
+      async (header) => {
+        const res = await request(server).get('/me').set('Authorization', header).expect(401);
+        expect(res.body).toMatchObject({ code: 'UNAUTHENTICATED' });
+      },
+    );
+
+    it('refuses a token whose session has run out', async () => {
+      const { token, me: person } = await appSignIn();
+      const { db } = app.get<DbHandle>(DB_HANDLE);
+      await db.update(sessions).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(sessions.userId, person.id));
+      await me(token).expect(401);
+    });
+
+    it('logout ends this token at once, and leaves the web signed in', async () => {
+      const address = newEmail();
+      const { cookie } = await signIn(address);
+      await forgetCode(address);
+      const { token } = await appSignIn(address);
+      await request(server).post('/auth/logout').set('Authorization', `Bearer ${token}`).expect(204);
+      await me(token).expect(401);
+      await request(server).get('/me').set('Cookie', cookie).expect(200);
+    });
+
+    it('never puts a token in the web answer', async () => {
+      const { body } = await signIn();
+      expect(body).not.toHaveProperty('token');
     });
   });
 });

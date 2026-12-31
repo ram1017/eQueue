@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "eQueue",
+    "slug": "equeue",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "equeue",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#060B08",
+    "ios": { "supportsTablet": false },
+    "plugins": ["expo-router", ["expo-splash-screen", { "backgroundColor": "#060B08" }]],
+    "experiments": { "typedRoutes": true }
+  }
+}

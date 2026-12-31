@@ -6,14 +6,15 @@ import type { Env } from '../config/env.js';
 import { UsersModule } from '../users/users.module.js';
 import { trustedWebOrigins } from '../config/trusted-origins.js';
 import { AuthController } from './auth.controller.js';
+import { BearerAuth } from './bearer-auth.provider.js';
 import { ConsoleEmailSender, EmailSender, ResendEmailSender } from './email.sender.js';
 import { OtpService } from './otp.service.js';
 import { SessionAuth } from './session-auth.provider.js';
 import { PostgresSessionStore } from './session.store.js';
 
 /**
- * OTP sign-in by email with server sessions in Postgres. Importing `AuthenticationModule` adds a global guard: every
- * route needs a session unless it is marked `@Public()`.
+ * OTP sign-in by email with server sessions in Postgres: a cookie on the web, a bearer token in the phone app.
+ * Importing `AuthenticationModule` adds a global guard: every route needs a session unless it is marked `@Public()`.
  */
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { PostgresSessionStore } from './session.store.js';
   providers: [
     PostgresSessionStore,
     SessionAuth,
+    BearerAuth,
     OtpService,
     {
       // Resend when a key is configured (always in production: env validation requires it), else the console.

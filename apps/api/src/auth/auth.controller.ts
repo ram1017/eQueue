@@ -1,5 +1,5 @@
-import { Body, Controller, HttpCode, Inject, Ip, Post } from '@nestjs/common';
-import { Public, SignInService } from '@nestjs/authentication';
+import { Body, Controller, Headers, HttpCode, Inject, Ip, Post } from '@nestjs/common';
+import { CurrentSession, Public, type SessionRecord, SessionService, SignInService } from '@nestjs/authentication';
 import {
   ApiNoContentResponse,
   ApiOkResponse,
@@ -9,6 +9,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import {
+  type AppSession,
   type Me,
   type SendOtpRequest,
   SendOtpRequestSchema,
@@ -16,6 +17,7 @@ import {
   type VerifyOtpRequest,
   VerifyOtpRequestSchema,
 } from '@equeue/contracts';
+import type { User } from '@equeue/db';
 import { toMe, UsersService } from '../users/users.service.js';
 import { OtpService } from './otp.service.js';
 
@@ -26,6 +28,7 @@ export class AuthController {
     @Inject(OtpService) private readonly otp: OtpService,
     @Inject(UsersService) private readonly users: UsersService,
     @Inject(SignInService) private readonly signIn: SignInService,
+    @Inject(SessionService) private readonly sessions: SessionService,
   ) {}
 
   @Public()
@@ -46,17 +49,44 @@ export class AuthController {
   @ApiUnauthorizedResponse({ description: 'OTP_INVALID (with triesLeft) or OTP_EXPIRED' })
   @ApiTooManyRequestsResponse({ description: 'OTP_TOO_MANY_TRIES or RATE_LIMITED' })
   async verify(@Body({ schema: VerifyOtpRequestSchema }) body: VerifyOtpRequest, @Ip() ip: string): Promise<Me> {
-    await this.otp.verify(body.email, body.code, ip);
-    const user = await this.users.upsertVerified(body.email);
+    const user = await this.checkCode(body, ip);
     await this.signIn.signIn(user.id, { method: 'otp' });
     return toMe(user);
   }
 
-  /** Ends this browser's session and clears the cookie. */
+  /**
+   * The same for the phone app: the session's token goes in the body and no cookie is set. A route of its own, so the
+   * web's answer never carries a token that a script on the page could read.
+   */
+  @Public()
+  @Post('app/verify')
+  @HttpCode(200)
+  @ApiOkResponse({ description: 'AppSession { token, me }: send the token as `Authorization: Bearer`' })
+  @ApiUnauthorizedResponse({ description: 'OTP_INVALID (with triesLeft) or OTP_EXPIRED' })
+  @ApiTooManyRequestsResponse({ description: 'OTP_TOO_MANY_TRIES or RATE_LIMITED' })
+  async verifyApp(
+    @Body({ schema: VerifyOtpRequestSchema }) body: VerifyOtpRequest,
+    @Ip() ip: string,
+    @Headers('user-agent') userAgent?: string,
+  ): Promise<AppSession> {
+    const user = await this.checkCode(body, ip);
+    const { token } = await this.sessions.create(user.id, { metadata: { userAgent: userAgent ?? null, client: 'app' } });
+    return { token, me: toMe(user) };
+  }
+
+  /** Ends the session this request came with: the browser's (and clears its cookie) or the phone app's. */
   @Post('logout')
   @HttpCode(204)
   @ApiNoContentResponse({ description: 'Signed out' })
-  async logout(): Promise<void> {
+  async logout(@CurrentSession() session: SessionRecord): Promise<void> {
+    // signOut() only knows the cookie; revoke() ends an app session, and does nothing if signOut() already ended it.
     await this.signIn.signOut();
+    await this.sessions.revoke(session.id, { userId: session.userId });
+  }
+
+  /** Throws unless the code is right; creates the user on their first sign-in. */
+  private async checkCode({ email, code }: VerifyOtpRequest, ip: string): Promise<User> {
+    await this.otp.verify(email, code, ip);
+    return this.users.upsertVerified(email);
   }
 }

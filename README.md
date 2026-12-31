@@ -22,7 +22,7 @@ Hosts create an event and get a short code. Customers verify their phone or emai
 |---|---|
 | Monorepo | pnpm workspaces + Turborepo, TypeScript |
 | Web | Next.js (App Router), Tailwind CSS v4, custom colors in `packages/tokens/theme.css` |
-| Mobile (later) | Expo (React Native), same API and shared packages |
+| Mobile (started) | Expo SDK 58 (React Native), NativeWind; same API and shared packages |
 | API | NestJS, modular monolith, REST + SSE, OpenAPI |
 | Worker | NestJS standalone app; AWS Lambda behind SQS in production, plain runner locally |
 | Database | PostgreSQL on Neon, Drizzle ORM (Prisma is the fallback) |
@@ -35,7 +35,7 @@ apps/
   web/       Next.js app (customer and host screens)
   api/       NestJS API
   worker/    background jobs (persist booking, ETA update, sweeps)
-  mobile/    Expo app (later)
+  mobile/    Expo app (shell with five tabs; screens to come)
 packages/
   db/        Drizzle schema, migrations, client
   contracts/ zod schemas and shared types (API contract)
@@ -88,4 +88,4 @@ Build plan: foundation and OTP login, then events and booking, then live queue a
 Later: Expo app, WhatsApp and push alerts, time-window slots, AI wait-time and no-show prediction, multi-counter queues, analytics.
 
 ## Open items
-Redis hosting, how `packages/tokens` feeds the mobile app, production regions.
+Redis hosting, production regions.

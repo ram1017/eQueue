@@ -6,6 +6,60 @@ Entry template: **Built** · **New ideas** · **Challenges and fixes** · **Deci
 
 ---
 
+## 2026-12-31 · Sign-in for the phone app, step 1: the API
+
+### Built
+- **`POST /auth/app/verify`:** checks the emailed code like the web's route, then answers `{ token, me }` and sets no cookie.
+- **Bearer check** (`apps/api/src/auth/bearer-auth.provider.ts`): every signed-in route now also accepts `Authorization: Bearer <token>`.
+- **`POST /auth/logout`** ends whichever session the request came with: the browser's or the app's.
+- The web's sign-in is unchanged. No migration, no new setting, no new package.
+
+### New ideas
+- **Bearer token:** a long random string the app sends with each request. Whoever holds it is signed in, so the app will keep it in the phone's encrypted storage.
+- **Same table, two ways in:** the token points to a row in the Postgres `sessions` table, as the web's cookie does. Only the token's SHA-256 (a one-way fingerprint) is stored, so a leaked table cannot sign anyone in.
+- **Provider (in `@nestjs/authentication`):** a class that answers "who sent this request?". The guard asks them in order: the cookie first, then the bearer token.
+
+### Challenges and fixes
+- **The package has no provider for this.** Its bearer classes are for JWTs and API keys, so ours is a small class on top of its session service.
+- **The API did not start at first:** two providers cannot share the same order number. The bearer one is now number 1, after the cookie.
+- **One old test can fail at random** in a full e2e run: `session-store.e2e-spec.ts` saves sessions dated in the past, and a sign-in in another test file, running at the same time, cleans up expired sessions. It passes on its own. Not fixed yet.
+
+### Decisions to review
+- App sessions last as long as web ones: 30 days at most, 14 days without use.
+
+### Your next steps
+- Review the API change. Then step 2: the email, code and name screens in the app.
+
+---
+
+## 2026-12-31 · Mobile app started: Expo shell with five tabs
+
+### Built
+- **`apps/mobile`** (Expo SDK 58): your fonts, the web's colors, and five tabs (Home, Search, Scan, Activity, Me) with placeholder screens.
+- **The bottom bar** looks like the web's. New: a soft highlight slides to the tab you tap, bounces a little in the middle and stops exactly at both ends (`src/components/nav-highlight.tsx`).
+- **Checks:** 6 tests, lint and types pass; Android and iOS both bundle. The tabs were also clicked through in a temporary browser build. **Not yet run on a real phone.**
+
+### New ideas
+- **Expo:** tools around React Native, which turns React components into real iOS and Android views. **Expo Go** is a ready-made app that opens your project from a QR code, with nothing to build.
+- **Metro:** the bundler for React Native, like Turbopack for Next.js.
+- **expo-router:** file-based routes like Next.js. `src/app/(tabs)/search.tsx` is the Search tab.
+- **NativeWind:** Tailwind classes in React Native. Phones have no CSS, so classes are turned into native styles while bundling.
+- **UI thread:** the highlight is animated by Reanimated on the phone's drawing thread, so it stays smooth while a screen is loading.
+
+### Challenges and fixes
+- **The bundle crashed on our stylesheet** (`failed to deserialize ... Specifier`). NativeWind's engine (rc.1) breaks with the CSS compiler Expo ships. Pinning that compiler in the app did nothing, because the engine uses Expo's own copy. Engine rc.2 fixes it. pnpm now warns that NativeWind asked for rc.1; that is expected.
+- **Everything would have been about 12% smaller than on the web:** NativeWind counts 1rem as 14px. Set to 16px in `src/global.css`.
+- **ESLint 10 crashed the React plugin's version detection:** the version is now stated in `eslint.config.mjs`.
+
+### Decisions to review
+- Two release candidates (NativeWind 5 and its engine) are pinned.
+
+### Your next steps
+- Run `pnpm install`, then `pnpm --filter mobile start`, and open it with Expo Go on your phone.
+- Next: sign-in on mobile. It needs bearer tokens from the API, so a short plan comes first.
+
+---
+
 ## 2026-12-30 · Deploy guide moved to Mumbai; roles from CloudShell
 
 ### Built

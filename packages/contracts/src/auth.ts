@@ -1,5 +1,6 @@
 import { EMAIL_MAX_LENGTH, OTP_PATTERN } from "@equeue/domain";
 import { z } from "zod";
+import { MeSchema } from "./users.js";
 
 /** What the login form's one field sends: an email address. Stored trimmed and lower-cased (`parseEmail` in domain). */
 export const SignInEmailSchema = z
@@ -26,6 +27,13 @@ export const VerifyOtpRequestSchema = z.object({
   code: z.string().regex(OTP_PATTERN, "The code is 6 digits"),
 });
 export type VerifyOtpRequest = z.infer<typeof VerifyOtpRequestSchema>;
+
+/**
+ * `POST /auth/app/verify` (public): the same code check for the phone app, which has no cookie. Takes a
+ * `VerifyOtpRequest`. The app keeps `token` in the phone's encrypted storage and sends it as `Authorization: Bearer`.
+ */
+export const AppSessionSchema = z.object({ token: z.string().min(1), me: MeSchema });
+export type AppSession = z.infer<typeof AppSessionSchema>;
 
 /** Stable error codes the auth routes answer with, so clients can show the right message. */
 export const AuthErrorCodeSchema = z.enum([

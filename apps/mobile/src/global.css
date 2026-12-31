@@ -1,0 +1,22 @@
+/* Imported in parts, not as "tailwindcss": NativeWind needs the utilities outside any layer. */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "tailwindcss/utilities.css";
+@import "nativewind/theme";
+@import "@equeue/tokens/theme.css";
+
+/*
+ * React Native has no fallback fonts and no weights inside one family: each weight is its own font, by its exact name.
+ * So use these instead of font-sans + font-bold. The names match the fonts loaded in src/app/_layout.tsx.
+ */
+@theme inline {
+  --font-body: "Manrope_500Medium";
+  --font-body-bold: "Manrope_700Bold";
+  --font-display: "SpaceGrotesk_600SemiBold";
+  --font-code: "DMMono_500Medium";
+}
+
+/* NativeWind counts 1rem as 14px by default; 16px gives the same sizes as the web. */
+:root {
+  font-size: 16px;
+}
