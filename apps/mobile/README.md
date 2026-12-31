@@ -1,7 +1,7 @@
 # apps/mobile (Expo)
 React Native app for iOS and Android, using the same API as the web. Expo SDK 58, expo-router, NativeWind 5 (Tailwind classes in React Native).
 
-**Now:** sign-in (email, code, name), staying signed in, log out, and five tabs (Home, Search, Scan, Activity, Me) with placeholder screens. Screens mirror `apps/web`, with two agreed differences: the event page has its own animations, and the tab bar's highlight slides to the tab you tap.
+**Now:** sign-in (email, code, name), staying signed in, log out, and the Home screen. The Search, Scan, Activity and Me tabs, the event page and the live tracker are still placeholders. Screens mirror `apps/web`, with two agreed differences: the event page has its own animations, and the tab bar's highlight slides to the tab you tap.
 
 ## Run
 ```

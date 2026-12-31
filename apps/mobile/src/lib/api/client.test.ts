@@ -71,6 +71,21 @@ describe("api client", () => {
     await result;
   });
 
+  it("asks for the bookings of one tab, and for suggestions", async () => {
+    const bookings = setup(() => json(200, []), "t1");
+    await expect(bookings.api.getMyBookings("upcoming")).resolves.toEqual([]);
+    expect(bookings.sent()).toMatchObject({ url: "http://pc:3000/api/me/bookings?tab=upcoming", method: "GET" });
+    const discover = setup(() => json(200, []), "t1");
+    await expect(discover.api.getDiscoverEvents()).resolves.toEqual([]);
+    expect(discover.sent().url).toBe("http://pc:3000/api/events/discover");
+  });
+
+  it("rounds the location to about 1 km before it leaves the phone", async () => {
+    const { api, sent } = setup(() => json(200, []), "t1");
+    await api.getDiscoverEvents({ lat: 8.522261, lng: 76.936638 });
+    expect(sent().url).toBe("http://pc:3000/api/events/discover?lat=8.52&lng=76.94");
+  });
+
   it("logs out with an empty answer", async () => {
     const { api, sent } = setup(() => new Response(null, { status: 204 }), "t1");
     await expect(api.logout()).resolves.toBeUndefined();

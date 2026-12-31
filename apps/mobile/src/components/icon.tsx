@@ -21,6 +21,16 @@ const PATHS = {
       <Path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" />
     </>
   ),
+  plus: <Path d="M12 5v14M5 12h14" />,
+  "chevron-left": <Path d="m15 6-6 6 6 6" />,
+  ticket: (
+    <>
+      <Path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z" />
+      <Path d="M14 6v2m0 3v2m0 3v2" />
+    </>
+  ),
+  alert: <Path d="M12 3 2 20h20zM12 10v4m0 3.5v.01" />,
+  "wifi-off": <Path d="M5 12.5a10 10 0 0 1 5-2.7m9 2.7a10 10 0 0 0-5.5-2.8M8.5 16a5 5 0 0 1 7 0M12 20h.01M3 3l18 18" />,
   logout: <Path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l4-4-4-4M14 12H4" />,
 } as const;
 

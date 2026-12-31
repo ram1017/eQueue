@@ -13,6 +13,9 @@
   --font-body: "Manrope_400Regular";
   --font-body-medium: "Manrope_500Medium";
   --font-body-semibold: "Manrope_600SemiBold";
+  --font-body-bold: "Manrope_700Bold";
+  --font-body-extrabold: "Manrope_800ExtraBold";
+  --font-display-medium: "SpaceGrotesk_500Medium";
   --font-display: "SpaceGrotesk_600SemiBold";
   --font-display-bold: "SpaceGrotesk_700Bold";
   --font-code: "DMMono_400Regular";

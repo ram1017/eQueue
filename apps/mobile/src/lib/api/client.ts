@@ -1,4 +1,16 @@
-import { type AppSession, AppSessionSchema, type Me, MeSchema, type SendOtpResponse, SendOtpResponseSchema } from "@equeue/contracts";
+import {
+  type AppSession,
+  AppSessionSchema,
+  type BookingSummary,
+  type BookingTab,
+  type DiscoverEvent,
+  DiscoverListSchema,
+  type Me,
+  MeSchema,
+  MyBookingsResponseSchema,
+  type SendOtpResponse,
+  SendOtpResponseSchema,
+} from "@equeue/contracts";
 import { networkError, toApiError } from "./errors";
 
 /** A phone on the wrong Wi-Fi can wait a minute for an answer that never comes; give up sooner and say so. */
@@ -55,6 +67,18 @@ export function createApi({ baseUrl, getToken, onTokenRefused, fetchFn = fetch }
       AppSessionSchema.parse(await send("POST", "/auth/app/verify", { email, code })),
     getMe: async (): Promise<Me> => MeSchema.parse(await send("GET", "/me")),
     updateMyName: async (name: string): Promise<Me> => MeSchema.parse(await send("PUT", "/me", { name })),
+    /** `GET /me/bookings?tab=`: upcoming (still in line) or past. */
+    getMyBookings: async (tab: BookingTab): Promise<BookingSummary[]> =>
+      MyBookingsResponseSchema.parse(await send("GET", `/me/bookings?tab=${tab}`)),
+    /**
+     * `GET /events/discover`: trending and opening soon, plus nearby ones when given a location. It is rounded to 2
+     * decimals (about 1 km) before it leaves the phone, and the API never stores it.
+     */
+    getDiscoverEvents: async (near?: { lat: number; lng: number }): Promise<DiscoverEvent[]> => {
+      const round = (value: number) => Math.round(value * 100) / 100;
+      const query = near ? `?lat=${round(near.lat)}&lng=${round(near.lng)}` : "";
+      return DiscoverListSchema.parse(await send("GET", `/events/discover${query}`));
+    },
     /** `POST /auth/logout`: ends this phone's session on the server. */
     logout: async (): Promise<void> => {
       await send("POST", "/auth/logout");

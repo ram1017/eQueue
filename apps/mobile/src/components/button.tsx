@@ -5,8 +5,10 @@ import { Icon, type IconName } from "@/components/icon";
 import { Spinner } from "@/components/spinner";
 
 const VARIANTS = {
-  lime: { box: "bg-lime", glow: "shadow-lime/50", text: "text-ink", ring: "border-ink", fill: "bg-ink/15" },
-  danger: { box: "bg-alert/15 border border-alert/40", glow: "shadow-transparent", text: "text-alert", ring: "border-alert", fill: "bg-alert/25" },
+  lime: { box: "bg-lime", edge: "shadow-[0_8px_30px_-8px]", glow: "shadow-lime/50", off: "shadow-transparent", text: "text-ink", ring: "border-ink", fill: "bg-ink/15" },
+  // A thin ring drawn outside the button, like the web's `ring-1`, so it takes no room.
+  ghost: { box: "", edge: "shadow-[0_0_0_1px]", glow: "shadow-line", off: "shadow-line", text: "text-text", ring: "border-text", fill: "bg-lime/15" },
+  danger: { box: "bg-alert/15 border border-alert/40", edge: "", glow: "", off: "", text: "text-alert", ring: "border-alert", fill: "bg-alert/25" },
 } as const;
 
 type ButtonProps = {
@@ -17,10 +19,20 @@ type ButtonProps = {
   /** Working: a fill sweeps across and a ring spins. The button stays full colour, not faded like disabled. */
   loading?: boolean;
   disabled?: boolean;
+  /** Place in its row, e.g. `flex-1`. */
+  className?: string;
 };
 
-/** The web's full-width pill button. */
-export function Button({ children, onPress, variant = "lime", icon, loading = false, disabled = false }: ButtonProps) {
+/** The web's pill button. It fills its column; in a row, give it `flex-1` or it takes its text's width. */
+export function Button({
+  children,
+  onPress,
+  variant = "lime",
+  icon,
+  loading = false,
+  disabled = false,
+  className = "",
+}: ButtonProps) {
   const look = VARIANTS[variant];
   return (
     <Pressable
@@ -29,7 +41,7 @@ export function Button({ children, onPress, variant = "lime", icon, loading = fa
       disabled={disabled || loading}
       aria-disabled={disabled || loading}
       aria-busy={loading}
-      className={`rounded-full active:scale-[0.97] shadow-[0_8px_30px_-8px] ${disabled ? "opacity-45 shadow-transparent" : look.glow}`}
+      className={`rounded-full active:scale-[0.97] ${look.edge} ${disabled ? `opacity-45 ${look.off}` : `opacity-100 ${look.glow}`} ${className}`}
     >
       <View className={`min-h-12 flex-row items-center justify-center gap-2 overflow-hidden rounded-full px-6 ${look.box}`}>
         {loading && <BusyFill className={look.fill} />}

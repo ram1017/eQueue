@@ -6,6 +6,59 @@ Entry template: **Built** · **New ideas** · **Challenges and fixes** · **Deci
 
 ---
 
+## 2026-12-31 · Mobile: white flash fixed, glass bars, events near me
+
+### Built
+- **No more white flash when switching tabs.**
+- **"Show events near me"** on Home, like the web (new package: `expo-location`). It asks for the location only on the tap, rounds it to about 1 km before sending, and never stores it.
+- **Frosted glass** behind the top bar and the tab bar, like the web (new package: `expo-blur`). Scan and Me keep a solid bar until their real screens exist.
+
+### New ideas
+- **Navigation theme:** the navigation library draws its own background behind every screen. You give it colors through a theme (`src/components/navigation-theme.tsx`, taken from theme.css).
+- **Blur target:** Android has to be told which view to blur, so each tab wraps its page in a `BlurTargetView` and hands it to the bars (`src/components/glass.tsx`).
+
+### Challenges and fixes
+- **The white flash:** that library background is near-white by default. It showed whenever a tab appeared a moment before its content was drawn, so only sometimes. Recording every frame on a slowed-down browser build showed 34 mostly white frames of 379 before the fix and none after.
+- **A slow answer could replace the nearby list:** suggestions asked for earlier could arrive later. The loader now drops an answer that is older than what is shown.
+
+### Decisions to review
+- Android 11 and older get solid bars: blur is too slow there.
+- A nearby list stays as it is when you switch tabs. Pulling down asks for the location again and renews it.
+
+### Your next steps
+- Stop and restart `pnpm --filter mobile start` (new packages), then check on your phone: switching tabs quickly, scrolling under the glass bars, and "Show events near me".
+
+---
+
+## 2026-12-31 · Mobile Home screen, the same as the web
+
+### Built
+- **The real Home tab in the phone app:** top bar with your initials, greeting, "Join a queue", the Upcoming / Search / Activity pill, your tickets by day, "A queue you don't want to miss", the "+" button and the footer. Texts sit within a pixel of the web at 412 and 360 wide.
+- The motion too: the pill overshoots in the middle and squashes at the ends, the line under the top bar fills as you scroll, and the footer dots glide to the ring.
+- It loads again when you open the tab, come back to the app, or pull down. If that fails, the old list stays with a banner.
+- Search and Activity already have the same surroundings; their own content comes later. The event page, live tracker, Create event and footer pages open a "not built yet" screen.
+
+### New ideas
+- **Loader** (`src/lib/data/loader.ts`): a small box that holds what loaded last, when, and whether the latest try failed. The screen just draws the box.
+- **State that dies with the session:** the loaded queues live inside the signed-in part of the app, so logging out throws them away and the next person never sees them.
+- **Shared values:** Reanimated numbers that live on the phone's drawing thread. The three tabs share the pill's position, so it keeps sliding while the screen under it changes.
+
+### Challenges and fixes
+- **Cards overlapped in the browser build:** Reanimated's ready-made entrance animation takes the finished item out of the layout there (not on phones). `src/components/fade-up.tsx` does the same rise and fade by hand and behaves the same everywhere.
+- **Dates:** the web uses the browser's date formatter, which varies between phones. India has one fixed offset, so the app adds it by hand; a test compares every month with the web's words.
+- **Android cannot dash one side of a box,** so the ticket's perforated edge is drawn as a small SVG line.
+
+### Decisions to review
+- "Show events near me" is left out for now: it needs a new package, `expo-location`.
+- The top bar is solid instead of blurred glass: blur needs a package too.
+- The banner says "Can't reach eQueue" instead of "You are offline": the app only knows that the server did not answer.
+
+### Your next steps
+- Run `pnpm dev` and `pnpm --filter mobile start`, press `r` to reload, and compare Home with the web on your phone.
+- Say yes or no to `expo-location`.
+
+---
+
 ## 2026-12-31 · Mobile sign-in made exactly like the web
 
 ### Built
