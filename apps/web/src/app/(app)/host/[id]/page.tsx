@@ -6,6 +6,7 @@ import { Chip } from "@/components/ui/chip";
 import { Icon } from "@/components/ui/icons";
 import { SectionLabel } from "@/components/ui/section-label";
 import { HOST_STATUS_BADGE } from "@/features/home/view-models";
+import { AdmitPeople } from "@/features/host/admit-people";
 import { HostLiveRefresh } from "@/features/host/host-live-refresh";
 import { HostSecondaryActions } from "@/features/host/host-secondary-actions";
 import { HostStepButton } from "@/features/host/host-step-button";
@@ -67,8 +68,18 @@ export default async function HostEventPage({ params }: PageProps<"/host/[id]">)
             {view.nowServing && (
               <p className="mt-2 flex items-baseline gap-3">
                 <span className="font-display text-3xl font-semibold text-lime-soft">{view.nowServing.name}</span>
-                <span className="text-sm text-muted">group of {view.nowServing.partySize}</span>
+                <span className="text-sm text-muted">{view.nowServing.partySize} {view.nowServing.partySize === 1 ? "person" : "people"}</span>
               </p>
+            )}
+            {view.nowServing && view.admit && (
+              // A new party starts with fresh ticks.
+              <AdmitPeople
+                key={view.nowServing.bookingId}
+                eventId={event.id}
+                bookingId={view.nowServing.bookingId}
+                name={view.nowServing.name}
+                admit={view.admit}
+              />
             )}
             <p className="mt-1 text-sm text-muted">{view.body}</p>
           </div>

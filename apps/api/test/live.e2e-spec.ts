@@ -139,16 +139,16 @@ describe('live: start, next and the tracker stream (e2e)', () => {
     const event = await openEvent();
     const first = await joined(event.code, 2);
     const second = await joined(event.code);
-    // The event's group limit tells the screens to count groups or people.
-    expect(second.booking).toMatchObject({ ahead: 1, etaMinutes: null, arriveBy: null, event: { maxGroupSize: 4 } });
+    expect(second.booking).toMatchObject({ ahead: 2, aheadAtJoin: 2, etaMinutes: null, arriveBy: null });
 
     await hostAction(event.id, 'start').expect(200);
-    // One booking ahead (a group of 2, served as one) at the host's 2 minutes per booking.
-    expect(await booking(second)).toMatchObject({ status: 'waiting', ahead: 1, etaMinutes: 2, event: { status: 'live', maxGroupSize: 4 } });
+    // 2 people ahead at the host's 2 minutes per person.
+    expect(await booking(second)).toMatchObject({ status: 'waiting', ahead: 2, etaMinutes: 4, event: { status: 'live' } });
     expect(await booking(first)).toMatchObject({ ahead: 0, etaMinutes: 0 });
 
     const page = await request(server).get(`/events/by-code/${event.code}`).set('Cookie', first.cookie).expect(200);
-    expect(page.body).toMatchObject({ status: 'live', inQueue: 2, estWaitMinutes: 4 });
+    // The event page counts people too: 3 in the queue, so someone joining now waits for 3.
+    expect(page.body).toMatchObject({ status: 'live', inQueue: 3, estWaitMinutes: 6 });
   });
 
   it('serves people one by one: Next calls the first in line and finishes the one before', async () => {
@@ -167,13 +167,15 @@ describe('live: start, next and the tracker stream (e2e)', () => {
       [c.booking.id, 2],
     ]);
     expect(await booking(a)).toMatchObject({ status: 'called', ahead: 0, etaMinutes: 0 });
-    // C waits for A (being served) and B: 2 bookings × 2 min. That A is 2 people changes nothing.
-    expect(await booking(c)).toMatchObject({ status: 'waiting', ahead: 1, etaMinutes: 4 });
+    // C waits for A (2 people, being served) and B (1): 3 × 2 min.
+    expect(await booking(c)).toMatchObject({ status: 'waiting', ahead: 3, etaMinutes: 6 });
+    expect(host1).toMatchObject({ inQueue: 4, served: 0 });
     expect(jobs.statuses.filter((job) => job.bookingId === a.booking.id).map((job) => job.status)).toEqual(['called']);
 
     // Next 2: A is done, B is called. Serving A took (Next 2 − Next 1): the first timed serve sets the pace.
     host1 = HostEventSchema.parse((await hostAction(event.id, 'next').expect(200)).body);
     expect(host1.nowServing?.bookingId).toBe(b.booking.id);
+    expect(host1).toMatchObject({ inQueue: 2, served: 2 }); // A was 2 people
     expect(await booking(a)).toMatchObject({ status: 'served', ahead: null, etaMinutes: null, aheadAtJoin: null });
     expect(jobs.statuses.filter((job) => job.bookingId === a.booking.id).map((job) => job.status)).toEqual([
       'called',
@@ -186,7 +188,7 @@ describe('live: start, next and the tracker stream (e2e)', () => {
     // A can join again, at the back.
     const again = await request(server).post(`/events/by-code/${event.code}/bookings`).set('Cookie', a.cookie).send({ partySize: 1 });
     expect(again.status).toBe(201);
-    expect(again.body).toMatchObject({ ahead: 1 });
+    expect(again.body).toMatchObject({ ahead: 2, aheadAtJoin: 2 }); // B, being served, and C
 
     // B, C and A again; then nobody is left to serve.
     await hostAction(event.id, 'next').expect(200);
@@ -228,7 +230,7 @@ describe('live: start, next and the tracker stream (e2e)', () => {
       (await request(server).get('/me/bookings?tab=upcoming').set('Cookie', a.cookie).expect(200)).body,
     );
     // Postgres still says waiting; Redis knows A was called.
-    expect(upcoming).toMatchObject([{ id: a.booking.id, status: 'called', ahead: 0, event: { maxGroupSize: 4 } }]);
+    expect(upcoming).toMatchObject([{ id: a.booking.id, status: 'called', ahead: 0 }]);
 
     await hostAction(event.id, 'next').expect(200);
     const after = await request(server).get('/me/bookings?tab=upcoming').set('Cookie', a.cookie).expect(200);
@@ -276,11 +278,11 @@ describe('live: start, next and the tracker stream (e2e)', () => {
         expect(response.headers.get('content-type')).toContain('text/event-stream');
         const next = bookingEvents(response);
 
-        expect(await next()).toMatchObject({ status: 'waiting', ahead: 1, etaMinutes: null, event: { maxGroupSize: 4 } });
+        expect(await next()).toMatchObject({ status: 'waiting', ahead: 1, etaMinutes: null });
         await hostAction(event.id, 'start').expect(200);
         expect(await next()).toMatchObject({ status: 'waiting', ahead: 1, etaMinutes: 2, event: { status: 'live' } });
+        // Next calls the one in front: still 1 person to wait for, so nothing new is sent until they are done.
         await hostAction(event.id, 'next').expect(200);
-        expect(await next()).toMatchObject({ ahead: 0, etaMinutes: 2 });
         await hostAction(event.id, 'next').expect(200);
         expect(await next()).toMatchObject({ status: 'called', ahead: 0, etaMinutes: 0 });
         await hostAction(event.id, 'next').expect(200);

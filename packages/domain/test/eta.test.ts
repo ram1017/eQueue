@@ -21,7 +21,7 @@ describe("peopleAhead", () => {
 });
 
 describe("etaMinutes", () => {
-  it("is bookings ahead times minutes per booking, rounded up", () => {
+  it("is people ahead times minutes per person, rounded up", () => {
     expect(etaMinutes(6, 2.5)).toBe(15);
     expect(etaMinutes(3, 1.1)).toBe(4);
     expect(etaMinutes(0, 3)).toBe(0);

@@ -1,16 +1,18 @@
 import type { HostEvent } from "@equeue/contracts";
 import { formatClock } from "@/lib/format/time";
 import { RemovePartyButton } from "./remove-party-button";
+import { waitingPeople } from "./view-model";
 
 /** How many rows to draw; the rest are summed up underneath. */
 const SHOWN = 20;
 
 export type QueueListProps = { event: HostEvent; canRemove: boolean };
 
-/** The line as the host sees it: position, name, group size, when they joined; Remove while serving. */
+/** The line as the host sees it: position, name, how many people, when they joined; Remove while serving. */
 export function QueueList({ event, canRemove }: QueueListProps) {
   const rows = event.queue.slice(0, SHOWN);
-  const more = event.queue.length - rows.length;
+  /** People behind the last row drawn. */
+  const more = waitingPeople(event) - rows.reduce((sum, entry) => sum + entry.partySize, 0);
 
   if (rows.length === 0) {
     return <p className="rounded-2xl border border-dashed border-line p-6 text-center text-sm text-muted">Nobody in the queue yet.</p>;
@@ -29,7 +31,7 @@ export function QueueList({ event, canRemove }: QueueListProps) {
             <span className="min-w-0 flex-1">
               <span className="block truncate font-semibold">{entry.name}</span>
               <span className="block text-xs text-muted">
-                {event.maxGroupSize > 1 ? `Group of ${entry.partySize} · joined` : "Joined"} {formatClock(entry.joinedAt)}
+                {entry.partySize} {entry.partySize === 1 ? "person" : "people"} · joined {formatClock(entry.joinedAt)}
               </span>
             </span>
             {canRemove && (

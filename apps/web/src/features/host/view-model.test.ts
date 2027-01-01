@@ -31,58 +31,77 @@ describe("hostPageView", () => {
     expect(view.details.find((d) => d.label === "Queue opens")?.value).toBe("Today, 4:00 pm (you open it)");
   });
 
-  it("one person per booking: speaks of people, without a second count", () => {
-    const queue = fakeQueue(ID, 3, NOW).map((entry) => ({ ...entry, partySize: 1 }));
-    const view = hostPageView(event({ status: "live", queue, maxGroupSize: 1 }), NOW);
-    expect(view.stats[0]).toEqual({ label: "Waiting", value: "3 people" });
-    expect(view.stats[2]?.label).toBe("Avg / person");
-    expect(view.details).toContainEqual({ label: "Minutes per person", value: "Not set" });
-    expect(hostPageView(event({ minPerPerson: 5 }), NOW).details).toContainEqual({ label: "Minutes per group", value: "5 min" });
-    expect(view.body).toBe("3 people waiting. Press Next to call the first one.");
-    expect(hostPageView(event({ status: "open", queue: queue.slice(0, 1), maxGroupSize: 1 }), NOW).body).toMatch(/^1 person waiting\./);
-  });
-
   it("queued: offers Start event and Close, shows the queue (removable) and stays live", () => {
     const queue = fakeQueue(ID, 3, NOW);
     const people = queue.reduce((n, e) => n + e.partySize, 0);
-    const view = hostPageView(event({ status: "open", queue, minPerPerson: 4, paceMinutes: 4 }), NOW);
+    const view = hostPageView(event({ status: "open", queue, inQueue: people, minPerPerson: 4, paceMinutes: 4 }), NOW);
     expect(view.action?.kind).toBe("start");
     expect(view.secondary.map((a) => a.kind)).toEqual(["close"]);
     expect(view.secondary[0]?.confirm?.body).toMatch(/loses their place/);
     expect(view).toMatchObject({ showQueue: true, canRemove: true, live: true, nowServing: null });
     expect(view.stats).toEqual([
-      { label: "Waiting", value: `3 groups · ${people}` },
+      { label: "Waiting", value: String(people) },
       { label: "Served", value: "0" },
-      { label: "Avg / group", value: "4m" },
+      { label: "Avg / person", value: "4m" },
       { label: "No-shows", value: "0" },
     ]);
   });
 
   it("live: shows the party being served, offers Next, No-show, Pause and Close", () => {
     const queue = fakeQueue(ID, 2, NOW);
-    const nowServing = { bookingId: ID, name: "Asha", partySize: 2, joinedAt: queue[0]!.joinedAt, calledAt: "2026-12-14T09:30:00.000Z" };
-    const view = hostPageView(event({ status: "live", queue, nowServing, served: 7, noShows: 1, paceMinutes: 2.437 }), NOW);
+    const nowServing = { bookingId: ID, name: "Asha", partySize: 2, joinedAt: queue[0]!.joinedAt, calledAt: "2026-12-14T09:30:00.000Z", admitted: [] };
+    const view = hostPageView(event({ status: "live", queue, nowServing, inQueue: 5, served: 7, noShows: 1, paceMinutes: 2.437 }), NOW);
     expect(view.action).toEqual({ kind: "serveNext", label: "Next" });
     expect(view.secondary.map((a) => a.kind)).toEqual(["noShow", "pause", "close"]);
     expect(view.headline).toBe("Now serving");
     expect(view.nowServing).toEqual(nowServing);
-    expect(view.body).toBe("2 groups waiting. Press Next when they are done.");
+    expect(view.body).toBe("3 people waiting. Press Next when they are done.");
     expect(view.canRemove).toBe(true);
     expect(view.stats.slice(1)).toEqual([
       { label: "Served", value: "7" },
-      { label: "Avg / group", value: "2.4m" },
+      { label: "Avg / person", value: "2.4m" },
       { label: "No-shows", value: "1" },
     ]);
   });
 
+  it("live: one button per person of the party being served, and what Next will do", () => {
+    const serving = (admitted: number[], partySize = 3) =>
+      hostPageView(
+        event({
+          status: "live",
+          inQueue: 4 + partySize - admitted.length,
+          nowServing: { bookingId: ID, name: "Vivek", partySize, joinedAt: "2026-12-14T09:00:00.000Z", calledAt: "2026-12-14T09:30:00.000Z", admitted },
+        }),
+        NOW,
+      );
+    const none = serving([]);
+    expect(none.admit).toEqual({
+      people: [1, 2, 3].map((number) => ({ number, admitted: false })),
+      note: "Tick each person as they come in.",
+    });
+    expect(none.body).toBe("4 people waiting. Press Next when they are done.");
+
+    const some = serving([3, 1]);
+    expect(some.admit?.people.map((person) => person.admitted)).toEqual([true, false, true]);
+    expect(some.admit?.note).toBe("2 of 3 are in. Press Next now and 1 person counts as a no-show.");
+    expect(some.body).toBe("4 people waiting.");
+    expect(some.secondary.map((a) => a.kind)).toEqual(["pause", "close"]); // no No-show once someone is in
+
+    expect(serving([1, 2, 3]).admit?.note).toBe("Everyone is in. Press Next when you are ready.");
+    expect(serving([], 100).admit?.people).toHaveLength(100);
+    expect(serving([], 101).admit).toEqual({ people: [], note: "Too many people to tick one by one. Next counts everyone as served." });
+    expect(serving([], 1).admit).toBeNull(); // one person: Next is enough
+  });
+
   it("live before the first Next: offers to call the first in line", () => {
-    const view = hostPageView(event({ status: "live", queue: fakeQueue(ID, 1, NOW), nowServing: null }), NOW);
+    const view = hostPageView(event({ status: "live", queue: fakeQueue(ID, 1, NOW), inQueue: 1, nowServing: null }), NOW);
     expect(view).toMatchObject({ headline: "Ready to call", action: { kind: "serveNext", label: "Next" }, nowServing: null });
+    expect(view.body).toBe("1 person waiting. Press Next to call the first one.");
   });
 
   it("live, last party being served: Next finishes them", () => {
-    const nowServing = { bookingId: ID, name: "Asha", partySize: 1, joinedAt: "2026-12-14T09:00:00.000Z", calledAt: "2026-12-14T09:30:00.000Z" };
-    const view = hostPageView(event({ status: "live", nowServing }), NOW);
+    const nowServing = { bookingId: ID, name: "Asha", partySize: 1, joinedAt: "2026-12-14T09:00:00.000Z", calledAt: "2026-12-14T09:30:00.000Z", admitted: [] };
+    const view = hostPageView(event({ status: "live", nowServing, inQueue: 1 }), NOW);
     expect(view.action?.kind).toBe("serveNext");
     expect(view.body).toBe("Nobody else is waiting. Press Next when they are done.");
   });
@@ -93,9 +112,9 @@ describe("hostPageView", () => {
   });
 
   it("paused: shows who is being served, offers Resume and Close, no Next or No-show", () => {
-    const nowServing = { bookingId: ID, name: "Asha", partySize: 1, joinedAt: "2026-12-14T09:00:00.000Z", calledAt: "2026-12-14T09:30:00.000Z" };
-    const view = hostPageView(event({ status: "paused", queue: fakeQueue(ID, 1, NOW), nowServing }), NOW);
-    expect(view).toMatchObject({ headline: "Paused", action: { kind: "resume", label: "Resume" }, nowServing });
+    const nowServing = { bookingId: ID, name: "Asha", partySize: 1, joinedAt: "2026-12-14T09:00:00.000Z", calledAt: "2026-12-14T09:30:00.000Z", admitted: [] };
+    const view = hostPageView(event({ status: "paused", queue: fakeQueue(ID, 1, NOW), inQueue: 2, nowServing }), NOW);
+    expect(view).toMatchObject({ headline: "Paused", action: { kind: "resume", label: "Resume" }, nowServing, admit: null });
     expect(view.secondary.map((a) => a.kind)).toEqual(["close"]);
   });
 
@@ -104,6 +123,6 @@ describe("hostPageView", () => {
     expect(saved.secondary).toMatchObject([{ kind: "close", confirm: { body: expect.stringMatching(/cancelled/) } }]);
     const closed = hostPageView(event({ status: "closed", served: 12, noShows: 2 }), NOW);
     expect(closed).toMatchObject({ action: null, secondary: [], live: false, showQueue: false });
-    expect(closed.stats.map((s) => s.label)).toEqual(["Served", "Avg / group", "No-shows"]);
+    expect(closed.stats.map((s) => s.label)).toEqual(["Served", "Avg / person", "No-shows"]);
   });
 });

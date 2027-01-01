@@ -35,7 +35,7 @@ export function Ticket({ ticket, onPress }: TicketProps) {
         <View className="-my-4 min-w-24 items-end justify-center py-4 pl-[1.0625rem]">
           <Perforation />
           <Text className="font-display-medium text-3xl leading-none tracking-tight text-lime-soft">{figure}</Text>
-          <Text className="mt-1.5 text-right font-body text-xs text-muted">{figureCaption}</Text>
+          <Text className="mt-1.5 font-body text-xs text-muted">{figureCaption}</Text>
         </View>
       </View>
     </Pressable>

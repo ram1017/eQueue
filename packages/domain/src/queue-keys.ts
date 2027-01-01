@@ -11,12 +11,16 @@ export const queueKeys = {
   /** HASH userId → group size. */
   party: (eventId: string) => `party:{${eventId}}`,
   /**
-   * HASH: status, avg_min (minutes per booking), samples, last_at (last Next, epoch ms), served, no_shows. Scripts read
-   * the status here. Running counts for "people ahead" (`peopleAhead` in eta.ts): `joined` (people who ever joined),
-   * `front` (people gone from the front of the line), `counted` (set once the counts were rebuilt from the record).
+   * HASH: status, avg_min (minutes per person), samples, last_at (last Next, epoch ms), served and no_shows (people,
+   * not parties). Scripts read the status here. Running counts for "people ahead" (`peopleAhead` in eta.ts): `joined`
+   * (people who ever joined), `front` (people gone from the front of the line), `counted` (set once the counts were
+   * rebuilt from the record).
    */
   stats: (eventId: string) => `stats:{${eventId}}`,
-  /** HASH of the party being served now: bookingId, userId, partySize, calledAt (epoch ms). */
+  /**
+   * HASH of the party being served now: bookingId, userId, partySize, calledAt (epoch ms), admitted (the people of it
+   * the host has let in, by number, e.g. '1,3'; absent until the first tick).
+   */
   called: (eventId: string) => `called:{${eventId}}`,
   /** Pub/sub channel: one message whenever the line or the event's status changes. */
   live: (eventId: string) => `live:{${eventId}}`,

@@ -19,8 +19,6 @@ export const BookingEventSchema = EventSummarySchema.pick({
   venue: true,
   startsAt: true,
   status: true,
-  // Decides whether the numbers below read as people or as groups (`queueUnit` in `@equeue/domain`).
-  maxGroupSize: true,
 });
 export type BookingEvent = z.infer<typeof BookingEventSchema>;
 
@@ -31,13 +29,14 @@ export const BookingSummarySchema = z.object({
   joinedAt: IsoDateTimeSchema,
   event: BookingEventSchema,
   /**
-   * Bookings ahead of this one: the Redis rank. A group counts once. Known from the moment of joining, which is only possible once the
+   * People ahead of this booking, every member of each group counted, plus the group being served: 3 groups of 2 are
+   * 6. Counted in Redis, never stored in Postgres. Known from the moment of joining, which is only possible once the
    * host opened the queue (event `open` or `live`). `null` once the booking is finished.
    */
   ahead: CountSchema.nullable(),
   /** Minutes until your turn. Only while the event is `live` and the pace is known; `null` before the host starts. */
   etaMinutes: CountSchema.nullable(),
-  /** Bookings ahead when this one was made. Lets the tracker draw progress. `null` once finished. */
+  /** People ahead when this booking was made. Lets the tracker draw progress. `null` once finished. */
   aheadAtJoin: CountSchema.nullable(),
   /** Latest sensible arrival time, from the live estimate. `null` until there is one. */
   arriveBy: IsoDateTimeSchema.nullable(),

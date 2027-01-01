@@ -31,7 +31,7 @@ describe("eventPageView", () => {
     expect(view.cta).toEqual({ kind: "join", maxGroupSize: 4 });
     expect(view.badge).toEqual({ label: "Queue open", tone: "ok" });
     expect(view.stats).toEqual([
-      { label: "Groups in line", value: "12" },
+      { label: "In queue", value: "12" },
       { label: "Starts", value: "5:00 pm" },
     ]);
   });
@@ -49,15 +49,9 @@ describe("eventPageView", () => {
     expect(view.badge.label).toBe("Paused");
     expect(view.status).toBe("The host paused for a moment. You can still join and keep your place.");
     expect(view.stats).toEqual([
-      { label: "Groups in line", value: "12" },
+      { label: "In queue", value: "12" },
       { label: "Est. wait", value: "–" },
     ]);
-  });
-
-  it("one person per booking: counts people, not groups", () => {
-    const view = eventPageView(page({ status: "open", maxGroupSize: 1 }), NOW);
-    expect(view.stats).toContainEqual({ label: "People in line", value: "12" });
-    expect(view.details).toContainEqual({ label: "Group size", value: "One person per booking" });
   });
 
   it("already in the queue: go to the tracker instead of joining again", () => {

@@ -3,19 +3,19 @@
 Hosts create an event and get a short code. Customers verify their phone or email, enter the code, book a place and watch their position and wait time update live. No physical line, and people arrive just in time. Built for temples, cafes, cloud kitchens and events.
 
 ## How it works
-1. **Host** signs in with a one-time code (phone or email), creates an event (name, place, time, minutes per person or group, max group size) and gets a 6-character code and QR. Starting the event opens the queue.
+1. **Host** signs in with a one-time code (phone or email), creates an event (name, place, time, minutes per person, max group size) and gets a 6-character code and QR. Starting the event opens the queue.
 2. **Customer** signs in with a one-time code (phone or email), enters or scans the code and books a slot with their group size.
 3. The API adds the customer to the event's **Redis sorted set** and, in parallel, sends a persist job so the booking is saved to **Postgres**.
-4. The customer's tracker page shows the people or groups ahead (groups when the event allows more than one person per booking), minutes to go and a live ring. It updates over SSE whenever the host calls the next person.
+4. The customer's tracker page shows people ahead, minutes to go and a live ring. It updates over SSE whenever the host calls the next person.
 5. Host console: call next, serve, skip, pause, close.
 
 ### Rules for fairness
 - A verified email is the identity: 6-digit code, valid 5 minutes, 5 tries, resend after 30 seconds, sent with [Resend](https://resend.com). (Sign-in by SMS was removed: no SMS route in India for now.)
-- One booking per person per event (a person can queue in any number of events), group size capped per event (default 1, up to 10).
+- One booking per person per event (a person can queue in any number of events), people per booking set by the host for each event (starts at 1, no product limit).
 - Rate limits on OTP, code lookup and booking, per account and per IP; all numbers in `packages/domain/src/rate-limits.ts`.
 
 ### Estimated time
-`wait = (bookings ahead + the one being served) x avg minutes per booking`. A group is served as one, so it counts once, whatever its size. Bookings are called people when the event allows one per booking, groups when it allows more. The average is a moving average (`avg = 0.3 x sample + 0.7 x avg`), seeded with the host's default, updated each time the host calls next. Samples are capped at 3x the current average.
+`ahead = sum of group sizes before you`, `wait = ahead x avg minutes per person`. The average is a moving average (`avg = 0.3 x sample + 0.7 x avg`), seeded with the host's default, updated each time the host calls next. Samples are capped at 3x the current average.
 
 ## Tech stack
 | Area | Choice |

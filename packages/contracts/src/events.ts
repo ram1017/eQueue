@@ -17,7 +17,10 @@ export const EventSummarySchema = z.object({
   venue: z.string().min(1),
   startsAt: IsoDateTimeSchema,
   status: EventStatusSchema,
-  /** Bookings waiting right now; a group counts once. Live value from Redis, 0 for events that have not started. */
+  /**
+   * People in the queue right now, every member of each group counted: everyone waiting plus the group being served.
+   * Live value from Redis, 0 until the queue opens.
+   */
   inQueue: CountSchema,
   /** Estimated wait for someone joining now, in minutes. */
   estWaitMinutes: CountSchema,
@@ -77,7 +80,11 @@ export const EVENT_LIMITS = {
   placeMax: 80,
   descriptionMax: 500,
   minPerPerson: { min: 1, max: 120, default: 3 },
-  maxPartySize: { min: 1, max: 10, default: 1 },
+  /**
+   * People per booking: the host decides, so there is no product limit. `max` only catches a slip of the finger (and
+   * keeps the number inside what Postgres and dates can hold).
+   */
+  maxPartySize: { min: 1, max: 1_000_000, default: 1 },
 } as const;
 
 /** `publish` makes the event real (queue open now, or saved for later); `draft` keeps it unfinished and hidden. */
@@ -101,7 +108,7 @@ export const CreateEventRequestSchema = z
   place: z.string().trim().min(1).max(EVENT_LIMITS.placeMax),
   lat: z.number().min(-90).max(90).optional(),
   lng: z.number().min(-180).max(180).optional(),
-  /** Minutes per booking: a group is served as one, so it counts once. Optional: queues are not always predictable. Without it, waits are estimated only once people are being served. */
+  /** Optional: queues are not always predictable. Without it, waits are estimated only once people are being served. */
   minPerPerson: z.number().int().min(EVENT_LIMITS.minPerPerson.min).max(EVENT_LIMITS.minPerPerson.max).optional(),
   maxPartySize: z.number().int().min(EVENT_LIMITS.maxPartySize.min).max(EVENT_LIMITS.maxPartySize.max),
   description: z.string().trim().max(EVENT_LIMITS.descriptionMax).optional(),
@@ -143,8 +150,20 @@ export const HostQueueEntrySchema = z.object({
 export type HostQueueEntry = z.infer<typeof HostQueueEntrySchema>;
 
 /** The party the host called and is serving now ("Your turn" on their phone). */
-export const HostServingSchema = HostQueueEntrySchema.omit({ position: true }).extend({ calledAt: IsoDateTimeSchema });
+export const HostServingSchema = HostQueueEntrySchema.omit({ position: true }).extend({
+  calledAt: IsoDateTimeSchema,
+  /** The people of this party the host has let in, by number: 1 to `partySize`, in the order they came. */
+  admitted: z.array(z.number().int().positive()),
+});
 export type HostServing = z.infer<typeof HostServingSchema>;
+
+/** `POST /events/:id/queue/:bookingId/admit`: one person of the party being served is in (or not, to undo a wrong tap). */
+export const AdmitPersonRequestSchema = z.object({
+  /** Which person: 1 to the party's size. */
+  person: z.number().int().positive(),
+  admitted: z.boolean(),
+});
+export type AdmitPersonRequest = z.infer<typeof AdmitPersonRequestSchema>;
 
 /**
  * `GET /me/events/:id`: everything the host sees for one event: the form's details and, once the queue is open, the queue.
@@ -154,9 +173,13 @@ export type HostServing = z.infer<typeof HostServingSchema>;
  *   (paused → live), `POST /events/:id/close` (any published status → closed; everyone still in line ends as `left`)
  * - `POST /events/:id/next` (live only: the party being served is done, the first in line is called)
  * - `POST /events/:id/no-show` (live only: the party called did not come)
+ * - `POST /events/:id/queue/:bookingId/admit` (live only: tick one person of the party being served; everyone behind has
+ *   one person less ahead. At Next the ticked ones count as served and the rest as no-shows; with no ticks, all served)
  * - `POST /events/:id/queue/:bookingId/remove` (open, live or paused: take a waiting party out, as a no-show)
  * Refused: 409 `INVALID_TRANSITION` (wrong status), 409 `QUEUE_EMPTY` (Next with nobody to serve), 409 `NOBODY_CALLED`
- * (No-show with nobody called), 404 `NOT_IN_QUEUE` (Remove for a party that is not waiting any more).
+ * (No-show with nobody called, or Admit for a party that is not being served), 409 `ALREADY_ADMITTED` (No-show after
+ * someone of the party was let in), 404 `NOT_IN_QUEUE` (Remove for a party that is not waiting any more, or
+ * Admit for a person the party does not have).
  * `GET /me/events/:id/live`: Server-Sent Events, a `HOST_EVENT_LIVE` event (this shape) now and on every change; it
  * ends once the event is closed.
  */
@@ -169,10 +192,10 @@ export const HostEventSchema = EventSummarySchema.extend({
   queue: z.array(HostQueueEntrySchema),
   /** While live or paused: the party called by the last Next, or null. Absent before the event goes live. */
   nowServing: HostServingSchema.nullable().optional(),
-  /** Parties served and no-shows so far (Redis counters; 0 before the start). */
+  /** People served and no-shows so far (Redis counters; 0 before the start). */
   served: CountSchema,
   noShows: CountSchema,
-  /** Minutes per booking the waits use now: learned from serves, the host's figure until then. `null` when unknown. */
+  /** Minutes per person the waits use now: learned from serves, the host's figure until then. `null` when unknown. */
   paceMinutes: z.number().nonnegative().nullable(),
 });
 export type HostEvent = z.infer<typeof HostEventSchema>;
@@ -206,6 +229,7 @@ export const EventErrorCodeSchema = z.enum([
   "INVALID_TRANSITION",
   "QUEUE_EMPTY",
   "NOBODY_CALLED",
+  "ALREADY_ADMITTED",
   "NOT_IN_QUEUE",
   "NOTIFY_EMAIL_REQUIRED",
 ]);

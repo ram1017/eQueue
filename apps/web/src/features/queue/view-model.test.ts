@@ -13,7 +13,7 @@ const byName = (name: string) => {
 describe("bookingToTracker", () => {
   it("live: position, wait and progress once the queue is running", () => {
     const state = bookingToTracker(byName("Evening Aarti"), NOW);
-    expect(state).toMatchObject({ phase: "live", ahead: 37, unit: "groups", etaMinutes: 45, progress: 12 });
+    expect(state).toMatchObject({ phase: "live", ahead: 37, etaMinutes: 45, progress: 12 });
     expect(state.phase === "live" && state.arriveBy).toMatch(/^\d{1,2}:\d{2} (am|pm)$/);
   });
 
@@ -78,16 +78,9 @@ describe("canLeaveQueue", () => {
 });
 
 describe("leaveCopy", () => {
-  it("live: says how many groups are ahead that will be lost", () => {
+  it("live: says how many people are ahead that will be lost", () => {
     const copy = leaveCopy(bookingToTracker(byName("Evening Aarti"), NOW));
-    expect(copy.body).toBe("You will lose your place (37 groups ahead). You can rejoin, but at the back.");
-  });
-
-  it("live: counts people when every booking is one person", () => {
-    const aarti = byName("Evening Aarti");
-    const state = bookingToTracker({ ...aarti, ahead: 12, event: { ...aarti.event, maxGroupSize: 1 } }, NOW);
-    expect(state).toMatchObject({ ahead: 12, unit: "people" });
-    expect(leaveCopy(state).body).toContain("(12 people ahead)");
+    expect(copy.body).toBe("You will lose your place (37 ahead). You can rejoin, but at the back.");
   });
 
   it("queued: says which place is lost", () => {

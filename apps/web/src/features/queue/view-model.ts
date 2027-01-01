@@ -1,5 +1,4 @@
 import type { BookingSummary } from "@equeue/contracts";
-import { queueUnit } from "@equeue/domain";
 import { BOOKING_OUTCOME } from "@/config/booking";
 import { formatClock, formatDayLabel, formatStartsIn } from "@/lib/format/time";
 import type { TicketBadge, TrackerState } from "@/types";
@@ -39,7 +38,6 @@ export function bookingToTracker(booking: BookingSummary, nowMs: number): Tracke
   return {
     phase: "live",
     ahead,
-    unit: queueUnit(event.maxGroupSize, ahead),
     etaMinutes: booking.etaMinutes,
     progress: progressPercent(ahead, booking.aheadAtJoin),
     arriveBy: booking.arriveBy ? formatClock(booking.arriveBy) : null,
@@ -64,7 +62,7 @@ export function leaveCopy(state: TrackerState): LeaveCopy {
   }
   return {
     title: "Leave the queue?",
-    body: `You will lose ${state.phase === "live" ? `your place (${state.ahead} ${state.unit} ahead)` : "your place"}. You can rejoin, but at the back.`,
+    body: `You will lose ${state.phase === "live" ? `your place (${state.ahead} ahead)` : "your place"}. You can rejoin, but at the back.`,
     confirm: "Leave queue",
   };
 }

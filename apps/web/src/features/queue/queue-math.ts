@@ -2,7 +2,7 @@
 export const LANE_MAX_BOXES = 10;
 
 export type LaneLayout = {
-  /** Numbered boxes to draw: 1..boxes. Box 1 is the person being served. */
+  /** Numbered boxes to draw: 1..boxes. Box 1 is at the front: being served, or next. */
   boxes: number;
   /** People hidden behind the dots. */
   hidden: number;

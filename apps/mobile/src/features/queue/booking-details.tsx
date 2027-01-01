@@ -10,7 +10,7 @@ export function BookingDetails({ booking, nowMs }: { booking: BookingSummary; no
     { label: "Event code", value: event.code },
     { label: "Venue", value: event.venue },
     { label: "Starts", value: formatWhen(event.startsAt, nowMs) },
-    ...(event.maxGroupSize > 1 ? [{ label: "Your group", value: `${booking.partySize} ${booking.partySize === 1 ? "person" : "people"}` }] : []),
+    { label: "Your group", value: `${booking.partySize} ${booking.partySize === 1 ? "person" : "people"}` },
     { label: "Booked", value: formatWhen(booking.joinedAt, nowMs) },
   ];
 

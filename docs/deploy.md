@@ -184,9 +184,10 @@ wrong value shows up as a clear message in its log, not as a half-working site.
 Build:
 ```bash
 cd /srv/equeue
-pnpm install --frozen-lockfile
+pnpm install --frozen-lockfile --filter "api..." --filter "web..."
 pnpm turbo run build --filter=api --filter=web
 ```
+The two filters leave out the phone app (`apps/mobile`), which the server never runs.
 
 ### 6e. Run them as services
 `sudo nano /etc/systemd/system/equeue-api.service`:
@@ -303,7 +304,7 @@ Every 5 minutes (not every minute as locally) keeps Upstash well inside its free
 ## Updating later
 - **Web and API:** push to GitHub, then on the server:
   ```bash
-  cd /srv/equeue && git pull && pnpm install --frozen-lockfile \
+  cd /srv/equeue && git pull && pnpm install --frozen-lockfile --filter "api..." --filter "web..." \
     && pnpm turbo run build --filter=api --filter=web \
     && sudo systemctl restart equeue-api equeue-web
   ```

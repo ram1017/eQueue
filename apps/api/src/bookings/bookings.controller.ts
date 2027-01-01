@@ -29,7 +29,7 @@ export class BookingsController {
 
   @Post('events/by-code/:code/bookings')
   @HttpCode(201)
-  @ApiCreatedResponse({ description: 'BookingSummary: you are in the line; `ahead` is the parties before you' })
+  @ApiCreatedResponse({ description: 'BookingSummary: you are in the line; `ahead` is the people before you' })
   @ApiNotFoundResponse({ description: 'EVENT_NOT_FOUND: no event has this code' })
   @ApiConflictResponse({ description: 'EVENT_NOT_OPEN, or ALREADY_IN_QUEUE (with your bookingId)' })
   @ApiUnprocessableEntityResponse({ description: "PARTY_TOO_LARGE: over the event's group size" })

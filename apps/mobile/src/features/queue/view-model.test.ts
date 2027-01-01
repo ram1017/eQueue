@@ -22,7 +22,6 @@ const booking = ({ event, ...over }: Over = {}): BookingSummary => ({
     venue: "Main Hall",
     startsAt: "2026-12-14T11:30:00.000Z",
     status: "live",
-    maxGroupSize: 4,
     ...event,
   },
 });
@@ -31,7 +30,7 @@ const paused = booking({ etaMinutes: null, arriveBy: null, event: { status: "pau
 
 describe("bookingToTracker", () => {
   it("live: position, wait and progress once the queue is running", () => {
-    expect(bookingToTracker(booking(), NOW)).toEqual({ phase: "live", ahead: 37, unit: "groups", etaMinutes: 45, progress: 12, arriveBy: "3:42 pm" });
+    expect(bookingToTracker(booking(), NOW)).toEqual({ phase: "live", ahead: 37, etaMinutes: 45, progress: 12, arriveBy: "3:42 pm" });
   });
 
   it("queued: a place in line and when the event starts, no countdown until the host starts", () => {
@@ -88,7 +87,7 @@ describe("leaving", () => {
   });
 
   it("says which place is lost", () => {
-    expect(leaveCopy(bookingToTracker(booking(), NOW)).body).toBe("You will lose your place (37 groups ahead). You can rejoin, but at the back.");
+    expect(leaveCopy(bookingToTracker(booking(), NOW)).body).toBe("You will lose your place (37 ahead). You can rejoin, but at the back.");
     expect(leaveCopy(bookingToTracker(queued, NOW)).body).toBe(
       "You will lose your place (#19 in line). You can rejoin while the queue is open, but at the back.",
     );
@@ -103,13 +102,8 @@ describe("stageWords", () => {
   };
 
   it("live: how many ahead, the wait, and when to arrive", () => {
-    expect(words(booking())).toEqual({ numeral: "37", caption: "groups ahead", foot: ["About 45 min", "Arrive by 3:42 pm"] });
-    expect(words(booking({ ahead: 1 })).caption).toBe("group ahead");
-  });
-
-  it("live: counts people when every booking is one person", () => {
-    const single = (ahead: number) => words(booking({ ahead, event: { maxGroupSize: 1 } })).caption;
-    expect([12, 1].map(single)).toEqual(["people ahead", "person ahead"]);
+    expect(words(booking())).toEqual({ numeral: "37", caption: "people ahead", foot: ["About 45 min", "Arrive by 3:42 pm"] });
+    expect(words(booking({ ahead: 1 })).caption).toBe("person ahead");
   });
 
   it("live: does not invent a wait that is not known, and does not say 0 min", () => {

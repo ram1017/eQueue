@@ -1,5 +1,5 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
-import type { HostEvent } from '@equeue/contracts';
+import type { AdmitPersonRequest, HostEvent } from '@equeue/contracts';
 import { and, type DbHandle, eq, events, inArray } from '@equeue/db';
 import { type EventHostAction, EVENT_STATUSES, nextEventStatus } from '@equeue/domain';
 import { apiError } from '../common/api-error.js';
@@ -86,7 +86,7 @@ export class ConsoleService {
     const { served, calledBookingId, previousNextAt } = outcome;
     if (served) {
       // The served party was called by the previous Next: that gap is how long serving them took.
-      if (previousNextAt !== null) await this.queue.recordServe(row.id, (now - previousNextAt) / 60_000);
+      if (previousNextAt !== null) await this.queue.recordServe(row.id, (now - previousNextAt) / 60_000, served.people);
       await this.queue.markBookings([served.bookingId], 'served');
     }
     if (calledBookingId) await this.queue.markBookings([calledBookingId], 'called');
@@ -101,6 +101,9 @@ export class ConsoleService {
     const row = await this.ownedInRedis(hostId, eventId);
     const outcome = await this.queue.noShow(row.id);
     if (!outcome.ok) {
+      if (outcome.code === 'ALREADY_ADMITTED') {
+        throw apiError(HttpStatus.CONFLICT, 'ALREADY_ADMITTED', 'Someone of this party is already in. Use Next instead.');
+      }
       throw outcome.code === 'NOBODY_CALLED'
         ? apiError(HttpStatus.CONFLICT, 'NOBODY_CALLED', 'Nobody has been called.')
         : apiError(HttpStatus.CONFLICT, 'INVALID_TRANSITION', 'No-show works only while the event is live.');
@@ -108,6 +111,26 @@ export class ConsoleService {
     await this.queue.markBookings([outcome.bookingId], 'no_show');
     await this.queue.publish(row.id);
     await this.sendStatus(outcome.bookingId, 'no_show', new Date().toISOString());
+    return this.events.hostView(row);
+  }
+
+  /**
+   * `POST /events/:id/queue/:bookingId/admit`: one person of the party being served is in, or not (a wrong tap). Lives in
+   * Redis only until Next; the booking itself stays "called", so there is no job to send.
+   */
+  async admit(hostId: string, eventId: string, bookingId: string, { person, admitted }: AdmitPersonRequest): Promise<HostEvent> {
+    const row = await this.ownedInRedis(hostId, eventId);
+    const outcome = await this.queue.admit(row.id, bookingId, person, admitted);
+    if (outcome === 'INVALID_TRANSITION') {
+      throw apiError(HttpStatus.CONFLICT, 'INVALID_TRANSITION', 'People can be let in only while the event is live.');
+    }
+    if (outcome === 'NOBODY_CALLED') {
+      throw apiError(HttpStatus.CONFLICT, 'NOBODY_CALLED', 'That party is not being served now.');
+    }
+    if (outcome === 'NOT_IN_QUEUE') {
+      throw apiError(HttpStatus.NOT_FOUND, 'NOT_IN_QUEUE', 'That party has fewer people.');
+    }
+    await this.queue.publish(row.id);
     return this.events.hostView(row);
   }
 

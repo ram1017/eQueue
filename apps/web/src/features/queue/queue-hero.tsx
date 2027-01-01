@@ -7,9 +7,11 @@ import { trackerBadge } from "./view-model";
 export type QueueHeroProps = { title: string; venue: string; state: TrackerState };
 
 function Numeral({ value, unit, caption }: { value: string; unit?: string; caption: string }) {
+  // Two numbers share the row: four digits or more get a smaller size, so they never run into each other.
+  const size = value.length > 3 && !unit ? "text-5xl sm:text-6xl xl:text-7xl" : "text-7xl sm:text-8xl xl:text-9xl";
   return (
     <div>
-      <p className="font-display text-7xl leading-none tracking-tighter text-lime sm:text-8xl xl:text-9xl">
+      <p className={`font-display leading-none tracking-tighter text-lime ${size}`}>
         {value}
         {unit && <span className="ml-2 font-sans text-xl tracking-normal text-muted">{unit}</span>}
       </p>
@@ -43,7 +45,7 @@ export function QueueHero({ title, venue, state }: QueueHeroProps) {
         <>
           <div className="mt-6 grid grid-cols-2 gap-6">
             <Numeral value={state.etaMinutes === null ? "–" : String(state.etaMinutes)} caption="minutes to go" />
-            <Numeral value={String(state.ahead)} caption={`${state.unit} ahead`} />
+            <Numeral value={String(state.ahead)} caption={state.ahead === 1 ? "person ahead" : "people ahead"} />
           </div>
           <ProgressBar value={state.progress} label="Queue progress" className="mt-7" />
           <p className="mt-3 text-sm text-muted">

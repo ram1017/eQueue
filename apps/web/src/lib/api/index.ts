@@ -1,4 +1,6 @@
 import {
+  type AdmitPersonRequest,
+  AdmitPersonRequestSchema,
   BookingSummarySchema,
   CreateEventRequestSchema,
   CreateEventResponseSchema,
@@ -189,14 +191,15 @@ export async function updateDraft(eventId: string, request: UpdateEventRequest):
 const HOST_REFUSALS: Record<string, string> = {
   INVALID_TRANSITION: "That step does not fit the event's status now",
   QUEUE_EMPTY: "Nobody is waiting",
-  NOBODY_CALLED: "Nobody has been called",
+  NOBODY_CALLED: "That party is not being served now",
+  ALREADY_ADMITTED: "Someone of this party is already in",
   NOT_IN_QUEUE: "That party is no longer in the queue",
 };
 
 /** A host step on the API: a refusal becomes a `HostActionError` with a message for the host. */
-async function hostStep(path: string): Promise<HostEvent> {
+async function hostStep(path: string, body?: unknown): Promise<HostEvent> {
   try {
-    return HostEventSchema.parse(await serverSend("POST", path));
+    return HostEventSchema.parse(await serverSend("POST", path, body));
   } catch (error) {
     if (error instanceof ApiRequestError && (error.status === 409 || error.code === "NOT_IN_QUEUE")) {
       throw new HostActionError(HOST_REFUSALS[error.code] ?? error.message);
@@ -218,6 +221,11 @@ export async function startEvent(eventId: string): Promise<HostEvent> {
 /** `POST /events/:id/next`: the party being served is done, and the first in line is called. */
 export async function serveNext(eventId: string): Promise<HostEvent> {
   return hostStep(`/events/${eventId}/next`);
+}
+
+/** `POST /events/:id/queue/:bookingId/admit`: tick (or untick) one person of the party being served. */
+export async function admitPerson(eventId: string, bookingId: string, request: AdmitPersonRequest): Promise<HostEvent> {
+  return hostStep(`/events/${eventId}/queue/${bookingId}/admit`, AdmitPersonRequestSchema.parse(request));
 }
 
 /** `POST /events/:id/queue/:bookingId/remove`: take one waiting party out of the line (a no-show). */

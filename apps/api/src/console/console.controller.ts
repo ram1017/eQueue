@@ -1,7 +1,7 @@
-import { Controller, HttpCode, Inject, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, Controller, HttpCode, Inject, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { ApiConflictResponse, ApiNotFoundResponse, ApiOkResponse, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
-import type { HostEvent } from '@equeue/contracts';
+import { type AdmitPersonRequest, AdmitPersonRequestSchema, type HostEvent } from '@equeue/contracts';
 import type { User } from '@equeue/db';
 import { ConsoleService } from './console.service.js';
 
@@ -64,9 +64,23 @@ export class ConsoleController {
   @Post('no-show')
   @HttpCode(200)
   @ApiOkResponse({ description: 'HostEvent: the party called did not come; Next calls the following one' })
-  @ApiConflictResponse({ description: 'INVALID_TRANSITION (not live) or NOBODY_CALLED' })
+  @ApiConflictResponse({ description: 'INVALID_TRANSITION (not live), NOBODY_CALLED, or ALREADY_ADMITTED (someone of the party is in)' })
   noShow(@CurrentUser() user: User, @Param('id', ParseUUIDPipe) id: string): Promise<HostEvent> {
     return this.console.noShow(user.id, id);
+  }
+
+  @Post('queue/:bookingId/admit')
+  @HttpCode(200)
+  @ApiOkResponse({ description: 'HostEvent: that person of the party being served is in (or not, to undo)' })
+  @ApiNotFoundResponse({ description: 'NOT_IN_QUEUE: the party has no such person' })
+  @ApiConflictResponse({ description: 'INVALID_TRANSITION (not live) or NOBODY_CALLED (that party is not being served)' })
+  admit(
+    @CurrentUser() user: User,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('bookingId', ParseUUIDPipe) bookingId: string,
+    @Body({ schema: AdmitPersonRequestSchema }) body: AdmitPersonRequest,
+  ): Promise<HostEvent> {
+    return this.console.admit(user.id, id, bookingId, body);
   }
 
   @Post('queue/:bookingId/remove')

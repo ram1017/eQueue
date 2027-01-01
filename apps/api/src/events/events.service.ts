@@ -7,7 +7,7 @@ import { apiError } from '../common/api-error.js';
 import { DB_HANDLE } from '../database/database.module.js';
 import { type QueueSize, QueueService } from '../queue/queue.service.js';
 
-/** The host's view shows the first parties only; `inQueue` has the full count. Paging comes with the console (F5). */
+/** The host's view shows the first parties only; `inQueue` counts everyone. Paging comes with the console (F5). */
 export const HOST_QUEUE_LIMIT = 100;
 
 /** Codes are 6 characters from 32 symbols (about a billion), so a clash is rare; a few retries are plenty. */
@@ -105,6 +105,7 @@ export class EventsService {
       partySize: serving.partySize,
       joinedAt: joinedAt[waiting.length] ?? '',
       calledAt: serving.calledAt,
+      admitted: serving.admitted,
     };
     return toHostEvent(row, size, queue, nowServing);
   }
@@ -162,8 +163,8 @@ function isCodeClash(error: unknown): boolean {
 }
 
 /**
- * Minutes a person joining now would wait: everyone in line at the current pace (or the host's own figure until a serve
- * has been timed). A group counts once, like in the tracker. 0 when unknown.
+ * Minutes a person joining now would wait: everyone in the queue at the current pace (or the host's own figure until a
+ * serve has been timed). The same people their tracker counts as "ahead" once they join. 0 when unknown.
  */
 export function estWaitMinutes(size: QueueSize, hostMinPerPerson: number | null): number {
   return etaMinutes(size.inQueue, size.minPerPerson ?? hostMinPerPerson) ?? 0;

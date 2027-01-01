@@ -11,7 +11,7 @@ export function BookingDetails({ booking, nowMs, className = "" }: BookingDetail
     ["Event code", event.code, true],
     ["Venue", event.venue],
     ["Starts", formatWhen(event.startsAt, nowMs)],
-    ...(event.maxGroupSize > 1 ? [["Your group", `${booking.partySize} ${booking.partySize === 1 ? "person" : "people"}`] as [string, string]] : []),
+    ["Your group", `${booking.partySize} ${booking.partySize === 1 ? "person" : "people"}`],
     ["Booked", formatWhen(booking.joinedAt, nowMs)],
   ];
 

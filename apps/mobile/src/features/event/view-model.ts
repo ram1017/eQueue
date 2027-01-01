@@ -25,11 +25,11 @@ export function eventPageView(event: EventPage, nowMs: number): EventPageView {
   const details = [
     { label: "Event starts", value: formatWhen(event.startsAt, nowMs) },
     { label: "Place", value: event.venue },
-    { label: "Group size", value: event.maxGroupSize === 1 ? "One person per booking" : `Up to ${event.maxGroupSize} per booking` },
+    { label: "Group size", value: `Up to ${event.maxGroupSize} per booking` },
     ...(event.description ? [{ label: "About", value: event.description }] : []),
   ];
   const base = { details, cta: ctaOf(event) };
-  const inLine = { label: event.maxGroupSize === 1 ? "People in line" : "Groups in line", value: String(event.inQueue) };
+  const inQueue = { label: "In queue", value: String(event.inQueue) };
 
   switch (event.status) {
     case "live":
@@ -37,21 +37,21 @@ export function eventPageView(event: EventPage, nowMs: number): EventPageView {
         ...base,
         badge: { label: "Live", tone: "lime", pulse: true },
         status: "The event has started and the line is moving.",
-        stats: [inLine, { label: "Est. wait", value: event.estWaitMinutes > 0 ? `~${formatMinutes(event.estWaitMinutes)}` : "–" }],
+        stats: [inQueue, { label: "Est. wait", value: event.estWaitMinutes > 0 ? `~${formatMinutes(event.estWaitMinutes)}` : "–" }],
       };
     case "paused":
       return {
         ...base,
         badge: { label: "Paused", tone: "alert" },
         status: "The host paused for a moment. You can still join and keep your place.",
-        stats: [inLine, { label: "Est. wait", value: "–" }],
+        stats: [inQueue, { label: "Est. wait", value: "–" }],
       };
     case "open":
       return {
         ...base,
         badge: { label: "Queue open", tone: "ok" },
         status: "The queue is open. The event has not started yet: join now to keep your place.",
-        stats: [inLine, { label: "Starts", value: formatClock(event.startsAt) }],
+        stats: [inQueue, { label: "Starts", value: formatClock(event.startsAt) }],
       };
     case "scheduled":
       return {

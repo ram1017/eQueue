@@ -47,7 +47,8 @@ export function JoinForm({ code, maxGroupSize, onJoined }: JoinFormProps) {
       <View>
         <Text className="mb-2 font-body-medium text-sm text-muted">How many of you?</Text>
         <Stepper label="How many of you?" value={partySize} onChange={setPartySize} min={1} max={maxGroupSize} unit="people" disabled={state !== "idle"} />
-        {maxGroupSize > 1 && <Seats taken={partySize} total={maxGroupSize} />}
+        {/* One bar per person only while they fit; past that the number says it. */}
+        {maxGroupSize > 1 && maxGroupSize <= 10 && <Seats taken={partySize} total={maxGroupSize} />}
       </View>
       <JoinButton state={state} onPress={() => void join()} />
       <FormError>{error}</FormError>

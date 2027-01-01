@@ -130,7 +130,7 @@ describe('queue: event page, join, bookings, notify (e2e)', () => {
       const a = BookingSummarySchema.parse((await join(first.cookie, event.code, 2).expect(201)).body);
       const b = BookingSummarySchema.parse((await join(second.cookie, event.code).expect(201)).body);
       expect(a).toMatchObject({ status: 'waiting', partySize: 2, ahead: 0, aheadAtJoin: 0, event: { id: event.id } });
-      expect(b).toMatchObject({ ahead: 1, aheadAtJoin: 1 });
+      expect(b).toMatchObject({ ahead: 2, aheadAtJoin: 2 }); // a party of 2 is 2 people
 
       const sentA = jobs.sent.find((job) => job.bookingId === a.id);
       const sentB = jobs.sent.find((job) => job.bookingId === b.id);
@@ -142,18 +142,26 @@ describe('queue: event page, join, bookings, notify (e2e)', () => {
       expect(BookingSummarySchema.parse(read.body)).toMatchObject({ id: a.id, ahead: 0, aheadAtJoin: 0 });
 
       const page = await request(server).get(`/events/by-code/${event.code}`).set('Cookie', first.cookie).expect(200);
-      expect(page.body).toMatchObject({ inQueue: 2, myBookingId: a.id });
+      expect(page.body).toMatchObject({ inQueue: 3, myBookingId: a.id });
 
       const hostView = HostEventSchema.parse(
         (await request(server).get(`/me/events/${event.id}`).set('Cookie', host.cookie).expect(200)).body,
       );
-      expect(hostView.inQueue).toBe(2);
+      expect(hostView.inQueue).toBe(3);
       expect(hostView.queue).toMatchObject([
         { bookingId: a.id, position: 1, name: 'Asha', partySize: 2 },
         { bookingId: b.id, position: 2, name: 'Ravi', partySize: 1 },
       ]);
       const mine = EventListSchema.parse((await request(server).get('/me/events').set('Cookie', host.cookie).expect(200)).body);
-      expect(mine.find((e) => e.id === event.id)?.inQueue).toBe(2);
+      expect(mine.find((e) => e.id === event.id)?.inQueue).toBe(3);
+    });
+
+    it('takes a booking for 100 when the host allows it: the next person has 100 people ahead', async () => {
+      const event = await createEvent({ maxPartySize: 100 });
+      const [big, next] = [await testUsers.signedIn('Big'), await testUsers.signedIn('Next')];
+      expect((await join(big.cookie, event.code, 101).expect(422)).body.code).toBe('PARTY_TOO_LARGE');
+      await join(big.cookie, event.code, 100).expect(201);
+      expect((await join(next.cookie, event.code).expect(201)).body).toMatchObject({ ahead: 100, aheadAtJoin: 100 });
     });
 
     it('refuses a second booking, a group over the limit, a queue that is not open, and an unknown code', async () => {

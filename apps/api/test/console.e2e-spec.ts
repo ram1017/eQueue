@@ -165,11 +165,11 @@ describe('host console (e2e)', () => {
       expect(paused).toMatchObject({ status: 'paused', nowServing: { bookingId: a.booking.id } });
       expect((await act(event.id, 'next').expect(409)).body.code).toBe('INVALID_TRANSITION');
       expect((await act(event.id, 'no-show').expect(409)).body.code).toBe('INVALID_TRANSITION');
-      expect(await booking(b)).toMatchObject({ status: 'waiting', ahead: 0, etaMinutes: null, event: { status: 'paused' } });
+      expect(await booking(b)).toMatchObject({ status: 'waiting', ahead: 1, etaMinutes: null, event: { status: 'paused' } });
       await joined(event.code);
 
       expect((await hostView(await act(event.id, 'resume').expect(200))).status).toBe('live');
-      expect(await booking(b)).toMatchObject({ ahead: 0, etaMinutes: 2 });
+      expect(await booking(b)).toMatchObject({ ahead: 1, etaMinutes: 2 });
       expect((await act(event.id, 'resume').expect(409)).body.code).toBe('INVALID_TRANSITION');
     });
   });
@@ -177,13 +177,13 @@ describe('host console (e2e)', () => {
   describe('no-show and remove', () => {
     it('ends the called party as a no-show, who may join again', async () => {
       const event = await newEvent();
-      const a = await joined(event.code);
+      const a = await joined(event.code, 3);
       await act(event.id, 'start').expect(200);
       expect((await act(event.id, 'no-show').expect(409)).body.code).toBe('NOBODY_CALLED');
       await act(event.id, 'next').expect(200);
 
       const after = await hostView(await act(event.id, 'no-show').expect(200));
-      expect(after).toMatchObject({ nowServing: null, noShows: 1, served: 0 });
+      expect(after).toMatchObject({ nowServing: null, noShows: 3, served: 0, inQueue: 0 });
       expect(await booking(a)).toMatchObject({ status: 'no_show', ahead: null });
       expect(jobs.statuses).toContainEqual(expect.objectContaining({ bookingId: a.booking.id, status: 'no_show' }));
       await join(a.cookie, event.code).expect(201);
@@ -191,17 +191,64 @@ describe('host console (e2e)', () => {
 
     it('takes a waiting party out of the line, only once, and only from this event', async () => {
       const event = await newEvent();
-      const a = await joined(event.code);
+      const a = await joined(event.code, 2);
       const b = await joined(event.code);
       const removed = await hostView(await act(event.id, `queue/${a.booking.id}/remove`).expect(200));
       expect(removed.queue.map((entry) => entry.bookingId)).toEqual([b.booking.id]);
-      expect(removed).toMatchObject({ inQueue: 1, noShows: 1 });
+      expect(removed).toMatchObject({ inQueue: 1, noShows: 2 });
       expect(await booking(a)).toMatchObject({ status: 'no_show' });
       expect(await booking(b)).toMatchObject({ ahead: 0 });
       expect((await act(event.id, `queue/${a.booking.id}/remove`).expect(404)).body.code).toBe('NOT_IN_QUEUE');
 
       const other = await newEvent();
       expect((await act(other.id, `queue/${b.booking.id}/remove`).expect(404)).body.code).toBe('NOT_IN_QUEUE');
+    });
+  });
+
+  describe('admit people one by one', () => {
+    const admit = (eventId: string, bookingId: string, body: object, cookie = host.cookie) =>
+      act(eventId, `queue/${bookingId}/admit`, cookie).send(body);
+
+    it('ticks each person of the party being served, and the people behind see the number drop', async () => {
+      const event = await newEvent();
+      const vivek = await joined(event.code, 3);
+      const asha = await joined(event.code);
+      await act(event.id, 'start').expect(200);
+      const first = await hostView(await act(event.id, 'next').expect(200));
+      expect(first.nowServing).toMatchObject({ partySize: 3, admitted: [] });
+      expect(await booking(asha)).toMatchObject({ ahead: 3, etaMinutes: 6 });
+
+      const ticked = await hostView(await admit(event.id, vivek.booking.id, { person: 2, admitted: true }).expect(200));
+      expect(ticked).toMatchObject({ inQueue: 3, nowServing: { bookingId: vivek.booking.id, partySize: 3, admitted: [2] } });
+      expect(await booking(asha)).toMatchObject({ ahead: 2, etaMinutes: 4 });
+      expect(await booking(vivek)).toMatchObject({ status: 'called', partySize: 3 });
+      expect((await act(event.id, 'no-show').expect(409)).body.code).toBe('ALREADY_ADMITTED');
+
+      const undone = await hostView(await admit(event.id, vivek.booking.id, { person: 2, admitted: false }).expect(200));
+      expect(undone.nowServing?.admitted).toEqual([]);
+      for (const person of [3, 1]) await admit(event.id, vivek.booking.id, { person, admitted: true }).expect(200);
+
+      // Next: 2 came in, 1 did not. The next party starts with nobody ticked.
+      const next = await hostView(await act(event.id, 'next').expect(200));
+      expect(next).toMatchObject({ served: 2, noShows: 1, nowServing: { bookingId: asha.booking.id, admitted: [] } });
+      expect(await booking(vivek)).toMatchObject({ status: 'served' });
+    });
+
+    it('refuses a party that is not being served, a person who is not in it, a paused event and anyone but the host', async () => {
+      const event = await newEvent();
+      const a = await joined(event.code, 2);
+      const b = await joined(event.code);
+      const tick = { person: 1, admitted: true };
+      expect((await admit(event.id, a.booking.id, tick).expect(409)).body.code).toBe('INVALID_TRANSITION');
+      await act(event.id, 'start').expect(200);
+      await act(event.id, 'next').expect(200);
+      expect((await admit(event.id, b.booking.id, tick).expect(409)).body.code).toBe('NOBODY_CALLED');
+      expect((await admit(event.id, a.booking.id, { person: 3, admitted: true }).expect(404)).body.code).toBe('NOT_IN_QUEUE');
+      await admit(event.id, a.booking.id, { person: 0, admitted: true }).expect(400);
+      const stranger = await testUsers.signedIn('Stranger');
+      expect((await admit(event.id, a.booking.id, tick, stranger.cookie).expect(404)).body.code).toBe('EVENT_NOT_FOUND');
+      await act(event.id, 'pause').expect(200);
+      expect((await admit(event.id, a.booking.id, tick).expect(409)).body.code).toBe('INVALID_TRANSITION');
     });
   });
 
@@ -221,7 +268,7 @@ describe('host console (e2e)', () => {
       expect(jobs.statuses).toContainEqual(expect.objectContaining({ bookingId: a.booking.id, status: 'left' }));
 
       const view = await hostView(await request(server).get(`/me/events/${event.id}`).set('Cookie', host.cookie).expect(200));
-      expect(view).toMatchObject({ inQueue: 1, noShows: 0, served: 0 });
+      expect(view).toMatchObject({ inQueue: 2, noShows: 0, served: 0 });
       expect(view.queue.map((entry) => entry.bookingId)).toEqual([b.booking.id]);
 
       expect((await leave(a).expect(409)).body.code).toBe('BOOKING_NOT_ACTIVE');
@@ -316,7 +363,7 @@ describe('host console (e2e)', () => {
         await act(event.id, 'start').expect(200);
         expect(await next()).toMatchObject({ status: 'live' });
         await act(event.id, 'next').expect(200);
-        expect(await next()).toMatchObject({ inQueue: 0, nowServing: { bookingId: a.booking.id } });
+        expect(await next()).toMatchObject({ inQueue: 1, nowServing: { bookingId: a.booking.id } });
         await act(event.id, 'close').expect(200);
         expect(await next()).toMatchObject({ status: 'closed' });
         expect(await next()).toBeNull();

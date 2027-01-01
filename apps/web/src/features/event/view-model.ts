@@ -28,10 +28,9 @@ export function eventPageView(event: EventPage, nowMs: number): EventPageView {
   const details = [
     { label: "Event starts", value: when },
     { label: "Place", value: event.venue },
-    { label: "Group size", value: event.maxGroupSize === 1 ? "One person per booking" : `Up to ${event.maxGroupSize} per booking` },
+    { label: "Group size", value: `Up to ${event.maxGroupSize} per booking` },
     ...(event.description ? [{ label: "About", value: event.description }] : []),
   ];
-  const inLine = { label: event.maxGroupSize === 1 ? "People in line" : "Groups in line", value: String(event.inQueue) };
   const cta: EventCta = event.myBookingId
     ? { kind: "joined", bookingId: event.myBookingId }
     : acceptsJoins(event.status)
@@ -46,7 +45,7 @@ export function eventPageView(event: EventPage, nowMs: number): EventPageView {
         badge: { label: "Live", tone: "lime", pulse: true },
         status: "The event has started and the line is moving.",
         stats: [
-          inLine,
+          { label: "In queue", value: String(event.inQueue) },
           { label: "Est. wait", value: event.estWaitMinutes > 0 ? `~${formatMinutes(event.estWaitMinutes)}` : "–" },
         ],
         details,
@@ -57,7 +56,7 @@ export function eventPageView(event: EventPage, nowMs: number): EventPageView {
         badge: { label: "Paused", tone: "alert" },
         status: "The host paused for a moment. You can still join and keep your place.",
         stats: [
-          inLine,
+          { label: "In queue", value: String(event.inQueue) },
           { label: "Est. wait", value: "–" },
         ],
         details,
@@ -68,7 +67,7 @@ export function eventPageView(event: EventPage, nowMs: number): EventPageView {
         badge: { label: "Queue open", tone: "ok" },
         status: "The queue is open. The event has not started yet: join now to keep your place.",
         stats: [
-          inLine,
+          { label: "In queue", value: String(event.inQueue) },
           { label: "Starts", value: formatClock(event.startsAt) },
         ],
         details,

@@ -1,8 +1,9 @@
 "use server";
 
-import { IdSchema } from "@equeue/contracts";
+import { type AdmitPersonRequest, AdmitPersonRequestSchema, IdSchema } from "@equeue/contracts";
 import { revalidatePath } from "next/cache";
 import {
+  admitPerson,
   closeEvent,
   HostActionError,
   markNoShow,
@@ -56,4 +57,11 @@ export async function hostStepAction(eventId: string, kind: HostAction): Promise
 export async function removePartyAction(eventId: string, bookingId: string): Promise<HostActionResult> {
   checkId(bookingId);
   return run(eventId, () => removeFromQueue(eventId, bookingId));
+}
+
+/** Tick (or untick) one person of the party being served. */
+export async function admitPersonAction(eventId: string, bookingId: string, request: AdmitPersonRequest): Promise<HostActionResult> {
+  checkId(bookingId);
+  if (!AdmitPersonRequestSchema.safeParse(request).success) throw new Error("Invalid person");
+  return run(eventId, () => admitPerson(eventId, bookingId, request));
 }

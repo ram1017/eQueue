@@ -28,12 +28,10 @@ export function Pass({ booking, bottom }: { booking: BookingSummary; bottom: num
               {name}
             </Text>
           </View>
-          {booking.event.maxGroupSize > 1 && (
-            <View className="items-end">
-              <Text className="font-body text-sm text-muted">Group</Text>
-              <Text className="mt-0.5 font-display text-[1.75rem] leading-tight text-text">{booking.partySize}</Text>
-            </View>
-          )}
+          <View className="items-end">
+            <Text className="font-body text-sm text-muted">People</Text>
+            <Text className="mt-0.5 font-display text-[1.75rem] leading-tight text-text">{booking.partySize}</Text>
+          </View>
         </View>
         <View className="mt-5 border-t border-line pt-4">
           <Text className="font-body text-sm text-muted">Event code</Text>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_CREATE_EVENT, groupSizeHint, hostEventToFormValues, parseCreateEventForm, readCreateEventValues, type CreateEventValues } from "./create-event-form";
+import { EMPTY_CREATE_EVENT, hostEventToFormValues, parseCreateEventForm, readCreateEventValues, type CreateEventValues } from "./create-event-form";
 
 const NOW = Date.UTC(2026, 11, 14, 9, 37); // 15:07 in India, 14 Dec 2026
 
@@ -15,19 +15,6 @@ const valid: CreateEventValues = {
   queueNow: "on",
   description: "  ",
 };
-
-describe("group size", () => {
-  it("starts at one person per booking", () => {
-    expect(EMPTY_CREATE_EVENT.maxPartySize).toBe("1");
-  });
-
-  it("tells the host what the queue will count", () => {
-    expect(groupSizeHint(1)).toBe("One person per booking. The queue shows people ahead.");
-    expect(groupSizeHint(5)).toBe("Groups of up to 5. The queue shows groups ahead.");
-    // While the number is being typed.
-    expect(groupSizeHint(Number.NaN)).toBe("The most people one booking can bring.");
-  });
-});
 
 describe("parseCreateEventForm", () => {
   it("builds the API request in India time, with defaults and no empty description", () => {
@@ -76,6 +63,16 @@ describe("parseCreateEventForm", () => {
     expect(result.ok && result.request.queueOpensAt).toBeUndefined();
   });
 
+  it("lets the host allow as many people per booking as they want", () => {
+    const allow = (maxPartySize: string) => parseCreateEventForm({ ...valid, maxPartySize }, NOW);
+    for (const size of ["11", "100", "5000"]) {
+      const result = allow(size);
+      expect(result.ok && result.request.maxPartySize).toBe(Number(size));
+    }
+    // Only slips of the finger are refused.
+    for (const size of ["", "2.5", "99999999999"]) expect(allow(size)).toMatchObject({ ok: false, errors: { maxPartySize: expect.any(String) } });
+  });
+
   it("keeps a draft a draft", () => {
     const result = parseCreateEventForm({ ...valid, intent: "draft" }, NOW);
     expect(result.ok && result.request.intent).toBe("draft");
@@ -98,7 +95,7 @@ describe("parseCreateEventForm", () => {
 
   it("explains every problem field by field, the pin as 'location'", () => {
     const result = parseCreateEventForm(
-      { ...valid, name: "Ab", date: "", place: "", lat: "95", minPerPerson: "0", maxPartySize: "11", description: "x".repeat(501) },
+      { ...valid, name: "Ab", date: "", place: "", lat: "95", minPerPerson: "0", maxPartySize: "0", description: "x".repeat(501) },
       NOW,
     );
     expect(result.ok).toBe(false);

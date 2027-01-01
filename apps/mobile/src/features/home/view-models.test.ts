@@ -15,7 +15,7 @@ const booking = (patch: Partial<Omit<BookingSummary, "event">> = {}, event: Even
     ahead: 37,
     etaMinutes: 45,
     ...patch,
-    event: { id: "e1", name: "Evening Aarti", venue: "Main Hall", startsAt: TODAY_5PM, status: "live", maxGroupSize: 4, ...event },
+    event: { id: "e1", name: "Evening Aarti", venue: "Main Hall", startsAt: TODAY_5PM, status: "live", ...event },
   }) as BookingSummary;
 
 describe("bookingToTicket", () => {
@@ -25,14 +25,14 @@ describe("bookingToTicket", () => {
       title: "Evening Aarti",
       subtitle: "Main Hall · Today, 5:00 pm",
       figure: "37",
-      figureCaption: "groups ahead\n~45 min",
+      figureCaption: "ahead · ~45 min",
       badge: { label: "Live", tone: "lime", pulse: true },
       highlighted: true,
     });
   });
 
   it("live without a known pace: no made-up wait", () => {
-    expect(bookingToTicket(booking({ etaMinutes: null }), NOW).figureCaption).toBe("groups ahead");
+    expect(bookingToTicket(booking({ etaMinutes: null }), NOW).figureCaption).toBe("ahead");
   });
 
   it("queued: the place in line, no wait yet", () => {
@@ -49,13 +49,6 @@ describe("bookingToTicket", () => {
   it("called: a 'Your turn' ticket that always stands out", () => {
     const ticket = bookingToTicket(booking({ status: "called", ahead: 0 }), NOW);
     expect(ticket).toMatchObject({ figure: "Now", figureCaption: "your turn", highlighted: true, badge: { label: "Your turn", pulse: true } });
-  });
-});
-
-describe("one person per booking", () => {
-  it("counts people, not groups", () => {
-    const caption = (ahead: number) => bookingToTicket(booking({ ahead, etaMinutes: null }, { maxGroupSize: 1 }), NOW).figureCaption;
-    expect([12, 1].map(caption)).toEqual(["people ahead", "person ahead"]);
   });
 });
 
@@ -83,7 +76,7 @@ describe("discoverToCard", () => {
       code: "BR3W7A",
       title: "Cafe table",
       subtitle: "Brew Lab · Today",
-      detail: "18 groups in queue · ~20 min",
+      detail: "18 in queue · ~20 min",
       badge: { label: "Trending", tone: "ok", pulse: true },
     });
   });

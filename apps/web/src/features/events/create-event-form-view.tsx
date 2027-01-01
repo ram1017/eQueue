@@ -1,7 +1,6 @@
 "use client";
 
 import { EVENT_LIMITS } from "@equeue/contracts";
-import { queueUnit } from "@equeue/domain";
 import type { LatLngTuple } from "leaflet";
 import { type FormEvent, useActionState, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -9,7 +8,7 @@ import { Stepper } from "@/components/ui/stepper";
 import { Switch } from "@/components/ui/switch";
 import { createEventAction } from "./actions";
 import { useRevealFirstError } from "@/lib/hooks/use-reveal-first-error";
-import { groupSizeHint, NEW_EVENT_VALUES, parseCreateEventForm, readCreateEventValues, type CreateEventFormState, type CreateEventValues } from "./create-event-form";
+import { NEW_EVENT_VALUES, parseCreateEventForm, readCreateEventValues, type CreateEventFormState, type CreateEventValues } from "./create-event-form";
 import { PlacePicker } from "./place-picker";
 
 const field =
@@ -54,7 +53,6 @@ export function CreateEventForm({ today, draft }: CreateEventFormProps) {
   const [queueNow, setQueueNow] = useState(values.queueNow === "on");
   const [minPerPerson, setMinPerPerson] = useState(Number(values.minPerPerson));
   const [maxPartySize, setMaxPartySize] = useState(Number(values.maxPartySize));
-  const servedAs = queueUnit(maxPartySize, 1);
   const [description, setDescription] = useState(values.description);
   const formRef = useRef<HTMLFormElement>(null);
   useRevealFirstError(formRef, localErrors ?? state);
@@ -183,7 +181,7 @@ export function CreateEventForm({ today, draft }: CreateEventFormProps) {
               labelledBy="minPerPerson-label"
             />
             <label id="minPerPerson-label" htmlFor="minPerPerson" className="text-sm font-medium text-muted">
-              Minutes per {servedAs}
+              Minutes per person
             </label>
           </div>
           <Stepper
@@ -193,7 +191,7 @@ export function CreateEventForm({ today, draft }: CreateEventFormProps) {
             onChange={setMinPerPerson}
             min={EVENT_LIMITS.minPerPerson.min}
             max={EVENT_LIMITS.minPerPerson.max}
-            unit={`minutes per ${servedAs}`}
+            unit="minutes per person"
             disabled={!estimateWait}
             invalid={Boolean(errors.minPerPerson)}
             describedBy={errors.minPerPerson ? "minPerPerson-error" : undefined}
@@ -213,13 +211,8 @@ export function CreateEventForm({ today, draft }: CreateEventFormProps) {
             max={EVENT_LIMITS.maxPartySize.max}
             unit="people per booking"
             invalid={Boolean(errors.maxPartySize)}
-            describedBy={errors.maxPartySize ? "maxPartySize-error" : "maxPartySize-hint"}
+            describedBy={errors.maxPartySize ? "maxPartySize-error" : undefined}
           />
-          {!errors.maxPartySize && (
-            <p id="maxPartySize-hint" className="mt-2 text-xs text-muted">
-              {groupSizeHint(maxPartySize)}
-            </p>
-          )}
           <FieldError id="maxPartySize-error" message={errors.maxPartySize} />
         </div>
       </div>

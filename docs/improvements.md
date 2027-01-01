@@ -60,7 +60,7 @@ live tracker open, and the host presses Next every 2 seconds. One API process, o
 In rough order. Each has a signal that says "now" in `docs/scaling.md`.
 
 1. **Prototype deploy** (`docs/deploy.md`): web and API on one EC2 server behind Caddy, worker on Lambda with SQS, reconcile on an EventBridge schedule, Upstash Redis, all in Mumbai, and Neon Postgres in Singapore (Neon has no Mumbai region). Netlify was dropped: its proxy cuts the live tracker stream.
-2. **Mobile app** (Expo), after the deploy.
+2. **Mobile app** (Expo): sign-in, Home, event page and live tracker are built (2026-12-31), not yet confirmed on a real phone. Parked on 2027-01-01 for the phase 1 release. Next: the Scan screen (`expo-camera`), then Search, Activity, Me, Create event and the host page.
 3. **Before a public launch** (parked on 2026-12-30: the prototype has only a few demo users and money is tight):
    - Monitoring and alarms: everything in `docs/operations.md` (dead letters, API errors and slowness, reconcile stopped, Redis memory, email failures), a dashboard, and the three recovery drills on a staging copy.
    - **2+ API instances** behind a load balancer for big rushes: one process tops out near 170 requests a second (join p95 0.52 s in the test, target 0.5 s). Already safe to run side by side.
@@ -72,3 +72,5 @@ In rough order. Each has a signal that says "now" in `docs/scaling.md`.
 8. **Push notifications** next to email.
 9. **Drop `users.phone`** once no phone-only accounts need keeping.
 10. **Predicted vs actual wait** logged per booking, to improve the estimate later.
+11. **A QR or code for each person** in a booking (owner's idea, 2027-01-01): a booking for 3 gets 3 codes, and the host scans each one at the entrance, so every person is verified on their own. Today the host ticks 1, 2, 3 by hand; a scan would set the same tick. Needs a table for people in a booking (a migration) and the Scan screen for hosts.
+12. **Time per group or per person, the host's choice** per event. Today it is always per person.

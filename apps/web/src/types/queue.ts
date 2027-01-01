@@ -10,8 +10,6 @@ export type TrackerState =
       /** The host started the event: the line moves. */
       phase: "live";
       ahead: number;
-      /** What `ahead` counts: "people", or "groups" when a booking can be more than one person. */
-      unit: string;
       etaMinutes: number | null;
       /** 0-100, how far the line has moved since joining. */
       progress: number;

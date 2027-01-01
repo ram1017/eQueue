@@ -1,5 +1,4 @@
 import type { BookingSummary } from "@equeue/contracts";
-import { queueUnit } from "@equeue/domain";
 import type { ChipTone } from "@/components/chip";
 import { formatClock, formatDayLabel, formatMinutes, formatStartsIn } from "@/lib/format/time";
 
@@ -8,8 +7,8 @@ import { formatClock, formatDayLabel, formatMinutes, formatStartsIn } from "@/li
 type Tone = ChipTone;
 
 export type TrackerState =
-  /** The host started the event: the line moves. `progress`: 0-100, how far it has moved since joining. `unit`: what `ahead` counts. */
-  | { phase: "live"; ahead: number; unit: string; etaMinutes: number | null; progress: number; arriveBy: string | null }
+  /** The host started the event: the line moves. `progress`: 0-100, how far it has moved since joining. */
+  | { phase: "live"; ahead: number; etaMinutes: number | null; progress: number; arriveBy: string | null }
   /** Joined, but the host has not started the event: a place, no countdown. */
   | { phase: "queued"; position: number; progress: number; startsOn: string; startClock: string; startsIn: string }
   /** The host paused serving: the place is kept, no wait is shown. */
@@ -54,7 +53,7 @@ export function bookingToTracker(booking: BookingSummary, nowMs: number): Tracke
       startsIn: formatStartsIn(Math.ceil((Date.parse(event.startsAt) - nowMs) / 60_000)),
     };
   }
-  return { phase: "live", ahead, unit: queueUnit(event.maxGroupSize, ahead), etaMinutes: booking.etaMinutes, progress, arriveBy: booking.arriveBy ? formatClock(booking.arriveBy) : null };
+  return { phase: "live", ahead, etaMinutes: booking.etaMinutes, progress, arriveBy: booking.arriveBy ? formatClock(booking.arriveBy) : null };
 }
 
 /** "Today" and "Tomorrow" lose their capital inside a sentence; "Sun 3 Jan" keeps it. */
@@ -68,7 +67,7 @@ export function stageWords(state: WaitingState): { numeral: string; caption: str
     const wait = state.etaMinutes === null ? [] : [state.etaMinutes < 1 ? "Any moment now" : `About ${formatMinutes(state.etaMinutes)}`];
     return {
       numeral: String(state.ahead),
-      caption: `${state.unit} ahead`,
+      caption: state.ahead === 1 ? "person ahead" : "people ahead",
       foot: [...wait, state.arriveBy ? `Arrive by ${state.arriveBy}` : "We will tell you when to arrive"],
     };
   }
@@ -90,7 +89,7 @@ export function leaveCopy(state: TrackerState): { title: string; body: string } 
   if (state.phase === "queued" || state.phase === "paused") {
     return { title, body: `You will lose your place (#${state.position} in line). You can rejoin while the queue is open, but at the back.` };
   }
-  return { title, body: `You will lose ${state.phase === "live" ? `your place (${state.ahead} ${state.unit} ahead)` : "your place"}. You can rejoin, but at the back.` };
+  return { title, body: `You will lose ${state.phase === "live" ? `your place (${state.ahead} ahead)` : "your place"}. You can rejoin, but at the back.` };
 }
 
 /** The status at the top: "Live" once the host started the event, "Queued" before. */

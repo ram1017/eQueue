@@ -26,7 +26,7 @@ export const events = pgTable(
     /** Only a plan: the host still presses "Open queue". */
     queueOpensAt: timestamp("queue_opens_at", { withTimezone: true }),
     status: eventStatus("status").notNull().default("draft"),
-    /** Optional pace the host sets, in minutes per booking (a group counts once). Without it the ETA comes from served samples. */
+    /** Optional pace the host sets. Without it the ETA comes from served samples. */
     minPerPerson: integer("min_per_person"),
     maxPartySize: integer("max_party_size").notNull(),
     details: jsonb("details").$type<EventDetails>().notNull().default({}),

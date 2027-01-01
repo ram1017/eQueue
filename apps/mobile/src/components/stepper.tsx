@@ -58,7 +58,7 @@ export function Stepper({ label, value, min, max, onChange, unit, disabled = fal
           }}
           editable={!disabled}
           inputMode="numeric"
-          maxLength={3}
+          maxLength={Math.max(3, String(max).length)}
           selectTextOnFocus
           className="py-0 text-center font-display text-xl text-text"
         />

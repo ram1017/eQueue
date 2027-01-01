@@ -84,7 +84,7 @@ export function Tracker({ initial, nowMs, onHome }: { initial: BookingSummary; n
             <Text role="heading" className="font-body-extrabold text-base text-text">
               {state.phase === "live" ? "In front of you" : "Your place is kept"}
             </Text>
-            {event.maxGroupSize > 1 && <Text className="font-body text-sm text-muted">Your group: {booking.partySize}</Text>}
+            <Text className="font-body text-sm text-muted">Your group: {booking.partySize}</Text>
           </View>
           {state.phase === "live" && <Lane ahead={state.ahead} screenWidth={width} />}
           {NOTES[state.phase] && (

@@ -6,7 +6,79 @@ Entry template: **Built** · **New ideas** · **Challenges and fixes** · **Deci
 
 ---
 
+## 2027-01-01 · The host decides how many people per booking
+
+### Built
+- **New events start at 1 person per booking**, and the host can set any number. The old limit of 10 is gone.
+- The only ceiling left is 1,000,000, to catch typing mistakes.
+
+### New ideas
+- **One place for a limit:** the form and the API both read `EVENT_LIMITS` in `packages/contracts`, so one line changed the rule in both. Postgres already accepted any size: no migration.
+
+### Challenges and fixes
+- **Screens made for small groups:** the host's ticks for a party of 100 now scroll in their own box, and the app's small bars show only up to 10 people.
+- **Big numbers on the web tracker** ran into each other ("2602" and "1301"). Four digits or more now use a smaller size.
+
+### Decisions to review
+- **Over 100 people in one booking, there are no tick buttons:** Next counts the whole party as served.
+- One booking for 100 puts 100 people in front of everyone behind it. That is the host's call when they set the maximum.
+
+### Your next steps
+- Create an event with a maximum of 100, book for 100, and watch the next person's number.
+
+## 2027-01-01 · The host lets people in one by one (web and API)
+
+### Built
+- **A button per person.** When the host presses Next and Vivek's booking for 3 is called, the host's page shows **1, 2 and 3**. The host ticks each person as they come in, in any order. A second tap undoes a wrong one.
+- **Everyone behind sees the number drop by one** with each tick, on web and app, within about a second.
+- **Next closes the booking:** ticked people count as served, the others as no-shows. If the host ticks nobody, everyone counts as served, so hosts who don't want to tick can ignore the buttons.
+- New API route: `POST /events/:id/queue/:bookingId/admit` with `{ person, admitted }`.
+
+### New ideas
+- **Optimistic update:** the tick shows the moment you tap, before the server answers. If the server refuses, it goes back and says why.
+- **Two hosts at one door:** each tick is one Redis script, so two phones ticking at the same moment never lose each other's tick.
+
+### Challenges and fixes
+- **"No-show" made no sense once someone was in.** The button now hides after the first tick, and the API refuses it too (`ALREADY_ADMITTED`).
+- **The learned pace** now divides by the people who really came in, not by the size of the booking.
+
+### Decisions to review
+- **The order stays first come, first served** (your choice): the host can tick only the booking being served, not someone further back.
+- **Ticks live in Redis only**, until Next. Postgres keeps the booking as "served" but not which people came. Saving that comes with the QR or code per person (`docs/improvements.md`, item 11).
+- If Redis loses its data in the middle of a booking, that booking's ticks are gone and the host ticks again.
+
+### Your next steps
+- Try it with a booking for 3: open the host page on a laptop and the tracker on a phone, and tick.
+- Then release phase 1: `docs/deploy.md`, from step 1.
+
+## 2027-01-01 · People, not groups (web, app and API)
+
+### Built
+- **The "groups" change is undone.** No "groups ahead", no "Groups in line", no "Minutes per group". New events went back to 4 people per booking (changed to 1 in the entry above).
+- **Every number now counts people.** Three groups of 2 in front of you say **"6 people ahead"** (the code said 3 before, although the README always said "sum of group sizes"). The same goes for "in queue" on the event page, event cards and hosted events.
+- **The host's page counts people too:** waiting, served and no-shows. A row says "3 people", not "Group of 3".
+- **The boxes in front of you are people:** one box each, on web and app.
+- **Kept from yesterday:** the live tracker, and "Paused" on the web event page.
+
+### New ideas
+- **One number, used twice:** "9 in queue" on the event page is exactly what the next person sees as "9 people ahead" after joining. Before, the two came from different counts and the waits disagreed.
+- **Lua script:** a small program that runs inside Redis in one go, so nobody can join halfway through the count. Joining now asks Redis for people, not for the place in line.
+- **No slow counting:** Redis keeps running totals (joined, gone from the front, gone from the middle), so the answer takes the same time for 10 or 10,000 people. The old test that adds everyone up the slow way now checks these numbers too, after each of 400 random steps.
+
+### Challenges and fixes
+- **A closed event would have shown people in line:** closing empties the line but keeps the totals. An empty line now always counts 0.
+- **The tracker stays still on the first Next:** the group in front is being served, so you still wait for the same people. The number drops when they are done.
+
+### Decisions to review
+- **The group being served is included** in "people ahead" until the host presses Next. That is what makes the wait right: 6 people × 2 min = 12 min.
+- **Served and no-shows of events already running** mix old counts (bookings) with new ones (people).
+
+### Your next steps
+- Open one event on the web and on your phone, join with 2 or 3 people from different accounts, and compare the numbers.
+
 ## 2026-12-31 · The wait counts a group once (API and web)
+
+**Undone on 2027-01-01** (entry above).
 
 ### Built
 - **The wait is now per booking:** (bookings ahead + the one being served) × minutes per booking. A group of 10 takes the same time as a person alone, because the host lets a group in together.
@@ -29,6 +101,8 @@ Entry template: **Built** · **New ideas** · **Challenges and fixes** · **Deci
 - For events that allow groups, check the minutes you set: they now mean minutes per group.
 
 ## 2026-12-31 · People or groups ahead (API, web and app)
+
+**Undone on 2027-01-01** (see "People, not groups").
 
 ### Built
 - **The queue now says what it counts.** An event with one person per booking says "12 people ahead"; an event that allows more says "12 groups ahead". Same on the tracker, tickets, event page, event cards, the "Leave queue?" question and the host's page.
@@ -70,7 +144,7 @@ Entry template: **Built** · **New ideas** · **Challenges and fixes** · **Deci
 
 ### Decisions to review
 - **The tracker is full screen**, without the top and bottom bars, so the lime can fill it. The arrow goes Home, as on the web.
-- **"People ahead" counts bookings**, not people: three groups of 6 show as 3. Settled in the entries above.
+- **"People ahead" counts bookings**, not people: three groups of 6 show as 3. Since 2027-01-01 it counts people: 18.
 - **One web line is left out:** "The lime box is being served now". `ahead` does not include the group being served, so the first box is the next in line. Corrected on the web in the entry above.
 
 ### Your next steps
