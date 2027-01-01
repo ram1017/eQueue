@@ -215,6 +215,7 @@ function bookingEventOf(event: PublicEvent | Event, liveStatus: EventLifecycleSt
     venue: event.place,
     startsAt: typeof event.startsAt === 'string' ? event.startsAt : event.startsAt.toISOString(),
     status,
+    maxGroupSize: event.maxPartySize,
   };
 }
 

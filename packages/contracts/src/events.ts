@@ -17,7 +17,7 @@ export const EventSummarySchema = z.object({
   venue: z.string().min(1),
   startsAt: IsoDateTimeSchema,
   status: EventStatusSchema,
-  /** People waiting right now. Live value from Redis, 0 for events that have not started. */
+  /** Bookings waiting right now; a group counts once. Live value from Redis, 0 for events that have not started. */
   inQueue: CountSchema,
   /** Estimated wait for someone joining now, in minutes. */
   estWaitMinutes: CountSchema,
@@ -77,7 +77,7 @@ export const EVENT_LIMITS = {
   placeMax: 80,
   descriptionMax: 500,
   minPerPerson: { min: 1, max: 120, default: 3 },
-  maxPartySize: { min: 1, max: 10, default: 4 },
+  maxPartySize: { min: 1, max: 10, default: 1 },
 } as const;
 
 /** `publish` makes the event real (queue open now, or saved for later); `draft` keeps it unfinished and hidden. */
@@ -101,7 +101,7 @@ export const CreateEventRequestSchema = z
   place: z.string().trim().min(1).max(EVENT_LIMITS.placeMax),
   lat: z.number().min(-90).max(90).optional(),
   lng: z.number().min(-180).max(180).optional(),
-  /** Optional: queues are not always predictable. Without it, waits are estimated only once people are being served. */
+  /** Minutes per booking: a group is served as one, so it counts once. Optional: queues are not always predictable. Without it, waits are estimated only once people are being served. */
   minPerPerson: z.number().int().min(EVENT_LIMITS.minPerPerson.min).max(EVENT_LIMITS.minPerPerson.max).optional(),
   maxPartySize: z.number().int().min(EVENT_LIMITS.maxPartySize.min).max(EVENT_LIMITS.maxPartySize.max),
   description: z.string().trim().max(EVENT_LIMITS.descriptionMax).optional(),
@@ -172,7 +172,7 @@ export const HostEventSchema = EventSummarySchema.extend({
   /** Parties served and no-shows so far (Redis counters; 0 before the start). */
   served: CountSchema,
   noShows: CountSchema,
-  /** Minutes per person the waits use now: learned from serves, the host's figure until then. `null` when unknown. */
+  /** Minutes per booking the waits use now: learned from serves, the host's figure until then. `null` when unknown. */
   paceMinutes: z.number().nonnegative().nullable(),
 });
 export type HostEvent = z.infer<typeof HostEventSchema>;

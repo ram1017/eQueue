@@ -163,7 +163,7 @@ function isCodeClash(error: unknown): boolean {
 
 /**
  * Minutes a person joining now would wait: everyone in line at the current pace (or the host's own figure until a serve
- * has been timed). Counts parties, not people: the line's party sizes are not read for every list. 0 when unknown.
+ * has been timed). A group counts once, like in the tracker. 0 when unknown.
  */
 export function estWaitMinutes(size: QueueSize, hostMinPerPerson: number | null): number {
   return etaMinutes(size.inQueue, size.minPerPerson ?? hostMinPerPerson) ?? 0;

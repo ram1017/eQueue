@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_CREATE_EVENT, hostEventToFormValues, parseCreateEventForm, readCreateEventValues, type CreateEventValues } from "./create-event-form";
+import { EMPTY_CREATE_EVENT, groupSizeHint, hostEventToFormValues, parseCreateEventForm, readCreateEventValues, type CreateEventValues } from "./create-event-form";
 
 const NOW = Date.UTC(2026, 11, 14, 9, 37); // 15:07 in India, 14 Dec 2026
 
@@ -16,6 +16,19 @@ const valid: CreateEventValues = {
   description: "  ",
 };
 
+describe("group size", () => {
+  it("starts at one person per booking", () => {
+    expect(EMPTY_CREATE_EVENT.maxPartySize).toBe("1");
+  });
+
+  it("tells the host what the queue will count", () => {
+    expect(groupSizeHint(1)).toBe("One person per booking. The queue shows people ahead.");
+    expect(groupSizeHint(5)).toBe("Groups of up to 5. The queue shows groups ahead.");
+    // While the number is being typed.
+    expect(groupSizeHint(Number.NaN)).toBe("The most people one booking can bring.");
+  });
+});
+
 describe("parseCreateEventForm", () => {
   it("builds the API request in India time, with defaults and no empty description", () => {
     const result = parseCreateEventForm(valid, NOW);
@@ -28,7 +41,7 @@ describe("parseCreateEventForm", () => {
         lat: 12.9716,
         lng: 77.5946,
         minPerPerson: 3,
-        maxPartySize: 4,
+        maxPartySize: 1,
         description: undefined,
         intent: "publish",
         queueOpens: "now",

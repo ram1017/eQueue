@@ -43,7 +43,7 @@ export function QueueHero({ title, venue, state }: QueueHeroProps) {
         <>
           <div className="mt-6 grid grid-cols-2 gap-6">
             <Numeral value={state.etaMinutes === null ? "–" : String(state.etaMinutes)} caption="minutes to go" />
-            <Numeral value={String(state.ahead)} caption="people ahead" />
+            <Numeral value={String(state.ahead)} caption={`${state.unit} ahead`} />
           </div>
           <ProgressBar value={state.progress} label="Queue progress" className="mt-7" />
           <p className="mt-3 text-sm text-muted">

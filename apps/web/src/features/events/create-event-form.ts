@@ -52,7 +52,7 @@ export const EMPTY_CREATE_EVENT: CreateEventValues = {
   queueNow: "",
   queueDate: "",
   queueTime: "",
-  /** "on" when the host wants a time per person; off by default. */
+  /** "on" when the host wants a time per person (or group); off by default. */
   estimateWait: "",
   minPerPerson: String(EVENT_LIMITS.minPerPerson.default),
   maxPartySize: String(EVENT_LIMITS.maxPartySize.default),
@@ -81,6 +81,12 @@ const MESSAGE: Record<Exclude<CreateEventErrorKey, "date" | "queueOpensAt">, str
   maxPartySize: `Between ${EVENT_LIMITS.maxPartySize.min} and ${EVENT_LIMITS.maxPartySize.max} people.`,
   description: `Keep it under ${EVENT_LIMITS.descriptionMax} characters.`,
 };
+
+/** What the chosen maximum means for the queue, under the field. */
+export function groupSizeHint(max: number): string {
+  if (!(max >= 1)) return "The most people one booking can bring.";
+  return max === 1 ? "One person per booking. The queue shows people ahead." : `Groups of up to ${max}. The queue shows groups ahead.`;
+}
 
 const toNumber = (value: string) => (value.trim() === "" ? Number.NaN : Number(value));
 /** An empty pin coordinate means "no pin", which is fine. */

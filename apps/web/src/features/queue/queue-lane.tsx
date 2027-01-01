@@ -2,7 +2,7 @@ import { SectionLabel } from "@/components/ui/section-label";
 import { staggerStyle } from "@/lib/ui/stagger";
 import { buildLane } from "./queue-math";
 
-/** The line in front of you: first 10 people as boxes, then "+N more", then your own box. */
+/** The line in front of you: first 10 bookings as boxes, then "+N more", then your own box. */
 export function QueueLane({ ahead }: { ahead: number }) {
   const { boxes, hidden, youPosition } = buildLane(ahead);
   const box =
@@ -44,7 +44,7 @@ export function QueueLane({ ahead }: { ahead: number }) {
           <span className="block text-[0.65rem] font-semibold">#{youPosition}</span>
         </li>
       </ol>
-      <p className="mt-3 text-xs text-muted">The lime box is being served now. When it leaves, everyone moves up one.</p>
+      <p className="mt-3 text-xs text-muted">The lime box is next to be called. When it leaves, everyone moves up one.</p>
     </section>
   );
 }

@@ -86,7 +86,7 @@ export class ConsoleService {
     const { served, calledBookingId, previousNextAt } = outcome;
     if (served) {
       // The served party was called by the previous Next: that gap is how long serving them took.
-      if (previousNextAt !== null) await this.queue.recordServe(row.id, (now - previousNextAt) / 60_000, served.partySize);
+      if (previousNextAt !== null) await this.queue.recordServe(row.id, (now - previousNextAt) / 60_000);
       await this.queue.markBookings([served.bookingId], 'served');
     }
     if (calledBookingId) await this.queue.markBookings([calledBookingId], 'called');

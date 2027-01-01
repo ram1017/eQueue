@@ -154,6 +154,7 @@ export function buildFixtures(nowMs: number): Fixtures {
     venue: event.venue,
     startsAt: event.startsAt,
     status: event.status,
+    maxGroupSize: event.maxGroupSize,
   });
 
   /** Joined while the queue was open. Live events have a wait and an arrival time; queued ones only a place. */
@@ -189,7 +190,7 @@ export function buildFixtures(nowMs: number): Fixtures {
       status,
       partySize: 2,
       joinedAt: startsAt,
-      event: { id: id(n + 100), code: "PAST01", name, venue, startsAt, status: "closed" },
+      event: { id: id(n + 100), code: "PAST01", name, venue, startsAt, status: "closed", maxGroupSize: 4 },
       ahead: null,
       etaMinutes: null,
       aheadAtJoin: null,

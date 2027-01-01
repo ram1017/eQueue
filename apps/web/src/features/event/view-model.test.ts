@@ -30,13 +30,30 @@ describe("eventPageView", () => {
     const view = eventPageView(page({ status: "open" }), NOW);
     expect(view.cta).toEqual({ kind: "join", maxGroupSize: 4 });
     expect(view.badge).toEqual({ label: "Queue open", tone: "ok" });
-    expect(view.stats.map((s) => s.label)).toEqual(["In queue", "Starts"]);
+    expect(view.stats.map((s) => s.label)).toEqual(["Groups in line", "Starts"]);
   });
 
   it("live: join, with the current wait", () => {
     const view = eventPageView(page({ status: "live" }), NOW);
     expect(view.cta.kind).toBe("join");
     expect(view.stats).toContainEqual({ label: "Est. wait", value: "~30 min" });
+  });
+
+  it("paused: still joinable, and never called finished", () => {
+    const view = eventPageView(page({ status: "paused" }), NOW);
+    expect(view.cta.kind).toBe("join");
+    expect(view.badge.label).toBe("Paused");
+    expect(view.status).toBe("The host paused for a moment. You can still join and keep your place.");
+    expect(view.stats).toEqual([
+      { label: "Groups in line", value: "12" },
+      { label: "Est. wait", value: "–" },
+    ]);
+  });
+
+  it("one person per booking: counts people, not groups", () => {
+    const view = eventPageView(page({ status: "open", maxGroupSize: 1 }), NOW);
+    expect(view.stats).toContainEqual({ label: "People in line", value: "12" });
+    expect(view.details).toContainEqual({ label: "Group size", value: "One person per booking" });
   });
 
   it("already in the queue: go to the tracker instead of joining again", () => {

@@ -6,5 +6,6 @@ export * from "./event-code.js";
 export * from "./event-lifecycle.js";
 export * from "./otp.js";
 export * from "./queue-keys.js";
+export * from "./queue-unit.js";
 export * from "./rate-limits.js";
 export * from "./uuid.js";

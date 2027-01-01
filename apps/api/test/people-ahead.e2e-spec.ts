@@ -166,4 +166,10 @@ describe('people ahead from running counts (e2e, real Redis)', () => {
     await line.close();
     expect(await client.exists(`gone:{${line.eventId}}`)).toBe(0);
   });
+
+  it('learns the pace per booking: the size of the group served does not matter', async () => {
+    const { eventId } = await newEvent(); // the host's figure: 2 minutes
+    await queue.recordServe(eventId, 4);
+    expect((await queue.queueSizes([eventId]))[0]!.minPerPerson).toBeCloseTo(2.6); // 0.3 × 4 + 0.7 × 2
+  });
 });

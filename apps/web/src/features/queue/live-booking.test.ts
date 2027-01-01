@@ -14,6 +14,7 @@ const booking: BookingSummary = {
     venue: "Main Hall",
     startsAt: "2026-12-14T11:30:00.000Z",
     status: "live",
+    maxGroupSize: 4,
   },
   ahead: 4,
   etaMinutes: 12,

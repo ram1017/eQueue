@@ -137,6 +137,22 @@ describe("api client", () => {
     });
   });
 
+  describe("one booking", () => {
+    const ID = "00000000-0000-4000-8000-000000000001";
+
+    it("answers null for a booking that is not there or not yours", async () => {
+      const { api, sent } = setup(() => json(404, { statusCode: 404, code: "BOOKING_NOT_FOUND", message: "no" }), "t1");
+      await expect(api.getBooking(ID)).resolves.toBeNull();
+      expect(sent().url).toBe(`http://pc:3000/api/bookings/${ID}`);
+    });
+
+    it("gives the place up", async () => {
+      const { api, sent } = setup(() => json(409, { statusCode: 409, code: "BOOKING_NOT_ACTIVE", message: "no" }), "t1");
+      await expect(api.leaveQueue(ID)).rejects.toMatchObject({ code: "BOOKING_NOT_ACTIVE" });
+      expect(sent()).toMatchObject({ url: `http://pc:3000/api/bookings/${ID}/leave`, method: "POST" });
+    });
+  });
+
   describe("live booking stream", () => {
     const ID = "00000000-0000-4000-8000-000000000001";
 

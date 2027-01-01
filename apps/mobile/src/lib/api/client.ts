@@ -87,7 +87,12 @@ export function createApi({ baseUrl, getToken, onTokenRefused, fetchFn = fetch }
     /** `GET /me/bookings?tab=`: upcoming (still in line) or past. */
     getMyBookings: async (tab: BookingTab): Promise<BookingSummary[]> =>
       MyBookingsResponseSchema.parse(await send("GET", `/me/bookings?tab=${tab}`)),
-    getBooking: async (id: string): Promise<BookingSummary> => BookingSummarySchema.parse(await send("GET", `/bookings/${encodeURIComponent(id)}`)),
+    /** `GET /bookings/:id`. `null` when it does not exist or belongs to someone else. */
+    getBooking: (id: string): Promise<BookingSummary | null> =>
+      nullWhenMissing(async () => BookingSummarySchema.parse(await send("GET", `/bookings/${encodeURIComponent(id)}`))),
+    /** `POST /bookings/:id/leave`: gives the place up. */
+    leaveQueue: async (id: string): Promise<BookingSummary> =>
+      BookingSummarySchema.parse(await send("POST", `/bookings/${encodeURIComponent(id)}/leave`)),
     /** `GET /bookings/:id/live`: the booking's Server-Sent Events, open until `signal` aborts (see `lib/live`). */
     openBookingStream: async (id: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> => {
       const response = await request("GET", `/bookings/${encodeURIComponent(id)}/live`, { accept: "text/event-stream", signal });
@@ -104,14 +109,8 @@ export function createApi({ baseUrl, getToken, onTokenRefused, fetchFn = fetch }
       return DiscoverListSchema.parse(await send("GET", `/events/discover${query}`));
     },
     /** `GET /events/by-code/:code`: the event page. `null` when no event has this code. */
-    getEventPage: async (code: string): Promise<EventPage | null> => {
-      try {
-        return EventPageSchema.parse(await send("GET", `/events/by-code/${encodeURIComponent(code)}`));
-      } catch (error) {
-        if (error instanceof ApiRequestError && error.status === 404) return null;
-        throw error;
-      }
-    },
+    getEventPage: (code: string): Promise<EventPage | null> =>
+      nullWhenMissing(async () => EventPageSchema.parse(await send("GET", `/events/by-code/${encodeURIComponent(code)}`))),
     /** `POST /events/by-code/:code/bookings`: takes a place in the line. */
     joinQueue: async (code: string, partySize: number): Promise<BookingSummary> =>
       BookingSummarySchema.parse(await send("POST", `/events/by-code/${encodeURIComponent(code)}/bookings`, { partySize })),
@@ -123,4 +122,14 @@ export function createApi({ baseUrl, getToken, onTokenRefused, fetchFn = fetch }
       await send("POST", "/auth/logout");
     },
   };
+}
+
+/** "Not there" as a value; any other failure stays a failure. */
+async function nullWhenMissing<T>(ask: () => Promise<T>): Promise<T | null> {
+  try {
+    return await ask();
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 404) return null;
+    throw error;
+  }
 }

@@ -11,7 +11,7 @@ export const queueKeys = {
   /** HASH userId → group size. */
   party: (eventId: string) => `party:{${eventId}}`,
   /**
-   * HASH: status, avg_min (minutes per person), samples, last_at (last Next, epoch ms), served, no_shows. Scripts read
+   * HASH: status, avg_min (minutes per booking), samples, last_at (last Next, epoch ms), served, no_shows. Scripts read
    * the status here. Running counts for "people ahead" (`peopleAhead` in eta.ts): `joined` (people who ever joined),
    * `front` (people gone from the front of the line), `counted` (set once the counts were rebuilt from the record).
    */

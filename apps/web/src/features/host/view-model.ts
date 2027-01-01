@@ -1,4 +1,5 @@
 import type { HostEvent, HostServing } from "@equeue/contracts";
+import { queueUnit } from "@equeue/domain";
 import { formatClock, formatDayLabel } from "@/lib/format/time";
 
 /** The one thing the host can do next, shown at the top of the page. */
@@ -28,9 +29,9 @@ export type HostPageView = {
   details: { label: string; value: string }[];
 };
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** Minutes per person, to one decimal when short ("2.4"), whole when long ("12"). */
+/** Minutes per booking, to one decimal when short ("2.4"), whole when long ("12"). */
 const formatPace = (minutes: number) => (minutes < 10 ? String(Math.round(minutes * 10) / 10) : String(Math.round(minutes)));
 
 /**
@@ -42,6 +43,8 @@ export function hostPageView(event: HostEvent, nowMs: number): HostPageView {
   const when = (iso: string) => `${formatDayLabel(iso, nowMs)}, ${formatClock(iso)}`;
   const people = event.queue.reduce((sum, entry) => sum + entry.partySize, 0);
   const waiting = event.queue.length;
+  const one = queueUnit(event.maxGroupSize, 1);
+  const waitingText = `${waiting} ${queueUnit(event.maxGroupSize, waiting)}`;
 
   const details = [
     { label: "Event starts", value: when(event.startsAt) },
@@ -50,15 +53,15 @@ export function hostPageView(event: HostEvent, nowMs: number): HostPageView {
       ? [{ label: "Queue opens", value: event.queueOpensAt ? `${when(event.queueOpensAt)} (you open it)` : "When you open it" }]
       : []),
     { label: "Max per booking", value: plural(event.maxGroupSize, "person", "people") },
-    { label: "Minutes per person", value: event.minPerPerson ? `${event.minPerPerson} min` : "Not set" },
+    { label: `Minutes per ${one}`, value: event.minPerPerson ? `${event.minPerPerson} min` : "Not set" },
     ...(event.description ? [{ label: "Description", value: event.description }] : []),
   ];
 
-  // The design reference's four tiles. "Avg / person" is the pace the waits use: learned, or the host's figure.
+  // The design reference's four tiles. "Avg / person" (or group) is the pace the waits use: learned, or the host's figure.
   const queueStats = [
-    { label: "Waiting", value: waiting === 0 ? "0" : `${plural(waiting, "group")} · ${people}` },
+    { label: "Waiting", value: waiting === 0 ? "0" : event.maxGroupSize === 1 ? waitingText : `${waitingText} · ${people}` },
     { label: "Served", value: String(event.served) },
-    { label: "Avg / person", value: event.paceMinutes === null ? "–" : `${formatPace(event.paceMinutes)}m` },
+    { label: `Avg / ${one}`, value: event.paceMinutes === null ? "–" : `${formatPace(event.paceMinutes)}m` },
     { label: "No-shows", value: String(event.noShows) },
   ];
   const close = (body: string): HostSecondary => ({
@@ -93,7 +96,7 @@ export function hostPageView(event: HostEvent, nowMs: number): HostPageView {
         body:
           waiting === 0
             ? "Nobody has joined yet. Start the event when you are ready to serve."
-            : `${plural(waiting, "group")} waiting. Start the event to serve them one by one.`,
+            : `${waitingText} waiting. Start the event to serve them one by one.`,
         action: { kind: "start", label: "Start event" },
         secondary: [closeWithPeople],
         stats: queueStats,
@@ -114,10 +117,10 @@ export function hostPageView(event: HostEvent, nowMs: number): HostPageView {
           : serving
             ? waiting === 0
               ? "Nobody else is waiting. Press Next when they are done."
-              : `${plural(waiting, "group")} waiting. Press Next when they are done.`
+              : `${waitingText} waiting. Press Next when they are done.`
             : waiting === 0
               ? "New people appear here as they join."
-              : `${plural(waiting, "group")} waiting. Press Next to call the first one.`,
+              : `${waitingText} waiting. Press Next to call the first one.`,
         action: paused ? { kind: "resume", label: "Resume" } : canServe ? { kind: "serveNext", label: "Next" } : null,
         secondary: [
           ...(!paused && serving ? [{ kind: "noShow", label: "No-show" } as const] : []),

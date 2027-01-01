@@ -1,5 +1,5 @@
 import type { BookingSummary, BookingTab, DiscoverEvent, EventStatus, EventSummary } from "@equeue/contracts";
-import { acceptsJoins } from "@equeue/domain";
+import { acceptsJoins, queueUnit } from "@equeue/domain";
 import { BOOKING_OUTCOME } from "@/config/booking";
 import { formatClock, formatDayLabel, formatMinutes, formatWhen } from "@/lib/format/time";
 import type { TicketBadge, TicketData } from "@/types";
@@ -76,13 +76,14 @@ export function bookingToTicket(booking: BookingSummary, { tab, nowMs, highlight
   }
 
   // Live: the line is moving. People ahead and, when the pace is known, the wait.
-  const eta = booking.etaMinutes === null ? "" : ` · ~${formatMinutes(booking.etaMinutes)}`;
+  // The wait has its own line: next to "groups ahead" it would squeeze the event's name on a phone.
+  const eta = booking.etaMinutes === null ? "" : `\n~${formatMinutes(booking.etaMinutes)}`;
   return {
     ...base,
     href,
     subtitle: `${event.venue} · ${formatWhen(event.startsAt, nowMs)}`,
     figure: String(ahead),
-    figureCaption: `ahead${eta}`,
+    figureCaption: `${queueUnit(event.maxGroupSize, ahead)} ahead${eta}`,
     badge: { label: "Live", tone: "lime", pulse: true },
   };
 }
@@ -171,7 +172,7 @@ export function discoverToCard(event: DiscoverEvent, nowMs: number): DiscoverCar
         ? `${event.venue} · ${formatDayLabel(event.startsAt, nowMs)}`
         : `${event.venue} · ${formatDistance(event.distanceKm)}`,
     detail: live
-      ? `${event.inQueue} in queue · ~${formatMinutes(event.estWaitMinutes)}`
+      ? `${event.inQueue} ${queueUnit(event.maxGroupSize, event.inQueue)} in queue · ~${formatMinutes(event.estWaitMinutes)}`
       : `Queue not open yet · starts ${formatClock(event.startsAt)}`,
     badge: live ? { ...DISCOVER_BADGE[event.reason], pulse: true } : DISCOVER_BADGE[event.reason],
   };

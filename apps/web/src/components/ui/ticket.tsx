@@ -33,7 +33,7 @@ export function Ticket({ title, subtitle, figure, figureCaption, badge, highligh
           after:absolute after:-bottom-2 after:-left-2 after:size-4 after:rounded-full after:border after:border-line after:bg-bg"
       >
         <strong className="font-display text-3xl leading-none font-medium tracking-tight text-lime-soft">{figure}</strong>
-        <span className="mt-1.5 text-xs text-muted">{figureCaption}</span>
+        <span className="mt-1.5 text-xs whitespace-pre-line text-muted">{figureCaption}</span>
       </div>
     </>
   );

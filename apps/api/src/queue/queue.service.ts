@@ -228,13 +228,13 @@ export interface QueueSize {
   served: number;
   noShows: number;
   inQueue: number;
-  /** Learned minutes per person; `null` before the first serve when the host gave no figure. */
+  /** Learned minutes per booking (the name is older than the rule); `null` before the first serve when the host gave no figure. */
   minPerPerson: number | null;
   /** The status in Redis: it changes there and in Postgres together, but cached copies of the event can lag. */
   status: EventLifecycleStatus | null;
 }
 
-/** A waiting booking's place: parties ahead (its rank) and people ahead (`null` while its count is unknown). */
+/** A waiting booking's place: parties ahead (its rank, which the wait uses) and people ahead (`null` while its count is unknown). */
 export interface Place {
   ahead: number;
   peopleAhead: number | null;
@@ -243,7 +243,7 @@ export interface Place {
 /** Everything needed for some bookings' positions and waits in one event (`positions`). */
 export interface LiveState {
   eventStatus: EventLifecycleStatus | null;
-  /** Minutes per person: learned from serves, or the host's own figure until then. */
+  /** Minutes per booking: learned from serves, or the host's own figure until then. */
   minPerPerson: number | null;
   serving: ServingParty | null;
   /** By bookingId, for the bookings asked about that are waiting. */
@@ -399,12 +399,12 @@ export class QueueService {
   }
 
   /**
-   * Learns from one serve: it took `minutes` for a party of `partySize` (domain `nextPace`). Read and write are two
+   * Learns from one serve: it took `minutes`, whatever the party's size (domain `nextPace`). Read and write are two
    * steps: two hosts pressing Next in the same millisecond can lose one sample, which only nudges an estimate.
    */
-  async recordServe(eventId: string, minutes: number, partySize: number): Promise<void> {
+  async recordServe(eventId: string, minutes: number): Promise<void> {
     const current = await this.redis.client.hget(queueKeys.stats(eventId), 'avg_min');
-    const pace = nextPace(current === null ? null : Number(current), minutes / Math.max(partySize, 1));
+    const pace = nextPace(current === null ? null : Number(current), minutes);
     await this.redis.client
       .pipeline()
       .hset(queueKeys.stats(eventId), 'avg_min', String(pace))

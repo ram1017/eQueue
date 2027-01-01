@@ -26,7 +26,7 @@ describe("bookingToTicket", () => {
     expect(ticket).toMatchObject({
       title: "Evening Aarti",
       figure: "37",
-      figureCaption: "ahead · ~45 min",
+      figureCaption: "groups ahead\n~45 min",
       badge: { label: "Live", tone: "lime", pulse: true },
       highlighted: true,
     });
@@ -36,7 +36,7 @@ describe("bookingToTicket", () => {
 
   it("live without a known pace: no made-up wait", () => {
     const booking = { ...find("upcoming", "Evening Aarti"), etaMinutes: null };
-    expect(bookingToTicket(booking, { tab: "upcoming", nowMs: NOW }).figureCaption).toBe("ahead");
+    expect(bookingToTicket(booking, { tab: "upcoming", nowMs: NOW }).figureCaption).toBe("groups ahead");
   });
 
   it("queued: your place in line, no wait yet, a Queued chip", () => {
@@ -98,6 +98,15 @@ describe("hostEventToTicket", () => {
   });
 });
 
+describe("one person per booking", () => {
+  it("counts people, not groups", () => {
+    const aarti = find("upcoming", "Evening Aarti");
+    const caption = (ahead: number) =>
+      bookingToTicket({ ...aarti, ahead, etaMinutes: null, event: { ...aarti.event, maxGroupSize: 1 } }, { tab: "upcoming", nowMs: NOW }).figureCaption;
+    expect([12, 1].map(caption)).toEqual(["people ahead", "person ahead"]);
+  });
+});
+
 describe("groupHostedEvents", () => {
   const at = (status: "live" | "open" | "paused" | "scheduled" | "draft" | "closed", day: number) => ({
     status,
@@ -127,7 +136,7 @@ describe("discoverToCard", () => {
     expect(discoverToCard(cafe, NOW)).toMatchObject({
       title: "Cafe table",
       href: "/e/BR3W7A",
-      detail: "18 in queue · ~20 min",
+      detail: "18 groups in queue · ~20 min",
       badge: { label: "Trending", tone: "ok", pulse: true },
     });
   });

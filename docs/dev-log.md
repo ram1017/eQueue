@@ -6,6 +6,76 @@ Entry template: **Built** · **New ideas** · **Challenges and fixes** · **Deci
 
 ---
 
+## 2026-12-31 · The wait counts a group once (API and web)
+
+### Built
+- **The wait is now per booking:** (bookings ahead + the one being served) × minutes per booking. A group of 10 takes the same time as a person alone, because the host lets a group in together.
+- **The learned pace** follows the same rule: the time between two Next presses is one sample, no longer divided by the group's size.
+- The create form and the host's page say **"Minutes per group"** when the event allows more than one person per booking, "Minutes per person" when it does not.
+- The app needed no change: it shows the wait the API sends.
+
+### New ideas
+- **Moving average:** each serve pulls the pace 30% towards how long it really took, so one slow group does not ruin the estimate.
+
+### Challenges and fixes
+- The old rule also hid the wait for a minute after Redis lost data, until the people counts were rebuilt. The place in line is enough now, so the wait is there at once.
+
+### Decisions to review
+- **The people counts stay in Redis**, unused for now, so "time per person" can become a host's choice later without rebuilding them. If you never want that, they can go and the queue scripts get shorter.
+- **The column is still called `min_per_person`** in Postgres. Renaming it needs a migration and changes nothing anyone sees.
+- **One booking of difference:** the event page does not add the booking being served, the tracker does.
+
+### Your next steps
+- For events that allow groups, check the minutes you set: they now mean minutes per group.
+
+## 2026-12-31 · People or groups ahead (API, web and app)
+
+### Built
+- **The queue now says what it counts.** An event with one person per booking says "12 people ahead"; an event that allows more says "12 groups ahead". Same on the tracker, tickets, event page, event cards, the "Leave queue?" question and the host's page.
+- **New events start at 1 person per booking** (it was 4). Under the field, the create form says what the queue will show.
+- One-person events no longer show "Your group: 1".
+- The web tracker's line under the boxes now says the lime box is *next to be called* (it said "being served now", which was wrong).
+
+### New ideas
+- **One rule, one place:** `queueUnit` in `packages/domain` picks the word. API, web and app may all use that package, so they cannot disagree.
+- **Contract first:** a booking from the API now carries its event's `maxGroupSize`. The number was already in Postgres (`events.max_party_size`), so there is no migration.
+
+### Challenges and fixes
+- "groups ahead · ~1h 14m" squeezed the event's name on small phones. The wait now has its own line.
+
+### Decisions to review
+- **The event page and the tracker disagreed on the wait** for group events (12 min against 1h 14m): one counted bookings, the other people. Settled in the entry above.
+- A one-person event still asks "How many of you?" with the number fixed at 1.
+
+### Your next steps
+- Create one event with 1 and one with 5 on the web, join both, and compare the words on web and phone.
+
+## 2026-12-31 · Mobile: the live tracker (and "Paused" on the web)
+
+### Built
+- **The live tracker.** Lime rises up the whole screen as the line moves, with a liquid edge that ripples on every change. The big number rolls, the front dot pops out and the others move up.
+- **Your turn:** the lime floods the screen, the panel drops away and your pass slides up (name, group, event code).
+- **The panel** holds what the web page has: the line in front of you, Leave queue (asks first) and the booking's details. Before the host starts and while paused it says your place is kept.
+- **Web fix:** a paused event now says "Paused" on the event page, not "Finished".
+
+### New ideas
+- **Two copies of the words:** one in lime and white, one in dark ink. The ink copy shows only where the lime is, so a number half under the lime is always readable.
+- **Move, don't redraw:** the wave is a fixed shape that slides and stretches. That is cheap for a phone; drawing a new shape 60 times a second is not.
+- **The lime comes to rest** a few seconds after each change. People wait here for a long time, and a wave that never stops would drain the battery.
+
+### Challenges and fixes
+- **A queue that had not started looked like "Your turn":** first in line filled the screen. The lime now stays low until the host starts, and only your turn covers the event's name.
+- **Dark slivers under the wave:** the smaller wave did not reach down to the lime under it. Both waves now do.
+- **Small phones and long names:** the pass covered the directions, and the lime cut through the venue. The words now measure the room they have.
+
+### Decisions to review
+- **The tracker is full screen**, without the top and bottom bars, so the lime can fill it. The arrow goes Home, as on the web.
+- **"People ahead" counts bookings**, not people: three groups of 6 show as 3. Settled in the entries above.
+- **One web line is left out:** "The lime box is being served now". `ahead` does not include the group being served, so the first box is the next in line. Corrected on the web in the entry above.
+
+### Your next steps
+- Press `r` in the Expo terminal, open a ticket on Home, and press Next for that event in the web's host console until it is your turn.
+
 ## 2026-12-31 · Mobile: the event page
 
 ### Built
@@ -24,7 +94,7 @@ Entry template: **Built** · **New ideas** · **Challenges and fixes** · **Deci
 - **The group number could lie:** typing 99 showed 99 but would have booked the limit. On a phone, tapping Join does not leave the field first. What shows is now what is booked.
 
 ### Decisions to review
-- **A paused event** says "Paused" in the app. The web says "Finished" above a working Join button, which is a bug there (`apps/web/src/features/event/view-model.ts` has no case for `paused`). Not fixed yet.
+- **A paused event** says "Paused" in the app. The web says "Finished" above a working Join button, which is a bug there (`apps/web/src/features/event/view-model.ts` had no case for `paused`). Fixed with the live tracker.
 - An unknown code says "Event not found" with a button back to Home.
 
 ### Your next steps

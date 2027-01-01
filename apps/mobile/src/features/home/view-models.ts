@@ -1,5 +1,5 @@
 import type { BookingSummary, DiscoverEvent } from "@equeue/contracts";
-import { acceptsJoins } from "@equeue/domain";
+import { acceptsJoins, queueUnit } from "@equeue/domain";
 import type { ChipTone } from "@/components/chip";
 import { dateKey, formatClock, formatDayLabel, formatMinutes, formatWhen, groupByDay } from "@/lib/format/time";
 
@@ -47,12 +47,13 @@ export function bookingToTicket(booking: BookingSummary, nowMs: number, highligh
     };
   }
   // Live: people ahead and, when the pace is known, the wait.
-  const eta = booking.etaMinutes === null ? "" : ` · ~${formatMinutes(booking.etaMinutes)}`;
+  // The wait has its own line: next to "groups ahead" it would squeeze the event's name on a phone.
+  const eta = booking.etaMinutes === null ? "" : `\n~${formatMinutes(booking.etaMinutes)}`;
   return {
     ...base,
     subtitle: `${event.venue} · ${formatWhen(event.startsAt, nowMs)}`,
     figure: String(ahead),
-    figureCaption: `ahead${eta}`,
+    figureCaption: `${queueUnit(event.maxGroupSize, ahead)} ahead${eta}`,
     badge: { label: "Live", tone: "lime", pulse: true },
   };
 }
@@ -94,7 +95,7 @@ export function discoverToCard(event: DiscoverEvent, nowMs: number): DiscoverCar
     title: event.name,
     subtitle: `${event.venue} · ${event.distanceKm === undefined ? formatDayLabel(event.startsAt, nowMs) : formatDistance(event.distanceKm)}`,
     detail: joinable
-      ? `${event.inQueue} in queue · ~${formatMinutes(event.estWaitMinutes)}`
+      ? `${event.inQueue} ${queueUnit(event.maxGroupSize, event.inQueue)} in queue · ~${formatMinutes(event.estWaitMinutes)}`
       : `Queue not open yet · starts ${formatClock(event.startsAt)}`,
     badge: joinable ? { ...DISCOVER_BADGE[event.reason], pulse: true } : DISCOVER_BADGE[event.reason],
   };

@@ -29,7 +29,7 @@ export function QueueList({ event, canRemove }: QueueListProps) {
             <span className="min-w-0 flex-1">
               <span className="block truncate font-semibold">{entry.name}</span>
               <span className="block text-xs text-muted">
-                Group of {entry.partySize} · joined {formatClock(entry.joinedAt)}
+                {event.maxGroupSize > 1 ? `Group of ${entry.partySize} · joined` : "Joined"} {formatClock(entry.joinedAt)}
               </span>
             </span>
             {canRemove && (

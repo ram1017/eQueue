@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dateKey, formatClock, formatDayLabel, formatMinutes, formatWhen, groupByDay } from "./time";
+import { dateKey, formatClock, formatDayLabel, formatMinutes, formatStartsIn, formatWhen, groupByDay } from "./time";
 
 // 14 Dec 2026, 15:07 in India (09:37 UTC).
 const NOW = Date.UTC(2026, 11, 14, 9, 37);
@@ -44,6 +44,19 @@ describe("time in India", () => {
 describe("formatMinutes", () => {
   it("keeps short waits in minutes and long ones in hours", () => {
     expect([45, 60, 80].map(formatMinutes)).toEqual(["45 min", "1h", "1h 20m"]);
+  });
+});
+
+describe("formatStartsIn", () => {
+  it("reads naturally from minutes up to days", () => {
+    expect([-5, 0, 45, 80, 24 * 60, 50 * 60].map(formatStartsIn)).toEqual([
+      "any moment now",
+      "any moment now",
+      "in 45 min",
+      "in 1h 20m",
+      "in 1 day",
+      "in 2 days",
+    ]);
   });
 });
 

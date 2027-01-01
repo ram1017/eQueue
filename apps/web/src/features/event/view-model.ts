@@ -21,16 +21,17 @@ export type EventPageView = {
 
 /**
  * The public event page. Saved: visible, not joinable, "Notify me". Queued: join, the event has not started.
- * Live: join, the line is moving, with the current wait. Finished: nothing to do.
+ * Live: join, the line is moving, with the current wait. Paused: join, no wait until the host resumes. Finished: nothing to do.
  */
 export function eventPageView(event: EventPage, nowMs: number): EventPageView {
   const when = `${formatDayLabel(event.startsAt, nowMs)}, ${formatClock(event.startsAt)}`;
   const details = [
     { label: "Event starts", value: when },
     { label: "Place", value: event.venue },
-    { label: "Group size", value: `Up to ${event.maxGroupSize} per booking` },
+    { label: "Group size", value: event.maxGroupSize === 1 ? "One person per booking" : `Up to ${event.maxGroupSize} per booking` },
     ...(event.description ? [{ label: "About", value: event.description }] : []),
   ];
+  const inLine = { label: event.maxGroupSize === 1 ? "People in line" : "Groups in line", value: String(event.inQueue) };
   const cta: EventCta = event.myBookingId
     ? { kind: "joined", bookingId: event.myBookingId }
     : acceptsJoins(event.status)
@@ -45,8 +46,19 @@ export function eventPageView(event: EventPage, nowMs: number): EventPageView {
         badge: { label: "Live", tone: "lime", pulse: true },
         status: "The event has started and the line is moving.",
         stats: [
-          { label: "In queue", value: String(event.inQueue) },
+          inLine,
           { label: "Est. wait", value: event.estWaitMinutes > 0 ? `~${formatMinutes(event.estWaitMinutes)}` : "–" },
+        ],
+        details,
+        cta,
+      };
+    case "paused":
+      return {
+        badge: { label: "Paused", tone: "alert" },
+        status: "The host paused for a moment. You can still join and keep your place.",
+        stats: [
+          inLine,
+          { label: "Est. wait", value: "–" },
         ],
         details,
         cta,
@@ -56,7 +68,7 @@ export function eventPageView(event: EventPage, nowMs: number): EventPageView {
         badge: { label: "Queue open", tone: "ok" },
         status: "The queue is open. The event has not started yet: join now to keep your place.",
         stats: [
-          { label: "In queue", value: String(event.inQueue) },
+          inLine,
           { label: "Starts", value: formatClock(event.startsAt) },
         ],
         details,

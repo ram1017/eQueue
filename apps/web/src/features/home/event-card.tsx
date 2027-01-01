@@ -1,4 +1,5 @@
 import type { EventSummary } from "@equeue/contracts";
+import { queueUnit } from "@equeue/domain";
 import Link from "next/link";
 import { Chip } from "@/components/ui/chip";
 import { Icon } from "@/components/ui/icons";
@@ -9,7 +10,7 @@ import { EVENT_STATUS_BADGE } from "./view-models";
 /** The fields a card reads. Narrower than `EventSummary`, so any list that has these can use it. */
 export type EventCardEvent = Pick<
   EventSummary,
-  "code" | "name" | "venue" | "status" | "startsAt" | "inQueue" | "estWaitMinutes"
+  "code" | "name" | "venue" | "status" | "startsAt" | "inQueue" | "estWaitMinutes" | "maxGroupSize"
 >;
 
 export type EventCardProps = WithClassName & { event: EventCardEvent; nowMs: number };
@@ -20,7 +21,7 @@ function describe(event: EventCardEvent, nowMs: number): { detail: string; chip:
     case "open":
     case "live":
       return {
-        detail: `${event.venue} · ${event.inQueue} in queue`,
+        detail: `${event.venue} · ${event.inQueue} ${queueUnit(event.maxGroupSize, event.inQueue)} in queue`,
         chip: { label: `~${formatMinutes(event.estWaitMinutes)}`, tone: "ok" },
       };
     case "scheduled":

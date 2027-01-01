@@ -1,6 +1,8 @@
 /**
- * Waiting-time rules (F4). The pace is minutes per person: it starts from the host's "minutes per person" (if set)
- * and learns from each serve. A party counts as its size: a group of 3 takes about 3 people's time.
+ * Waiting-time rules (F4). The pace is minutes per booking: it starts from the host's own figure (if set) and learns
+ * from each serve. A group is served as one, so it counts once, whatever its size.
+ *
+ *   wait = (bookings ahead + the one being served) × pace
  */
 
 /** How long before the expected turn we ask people to be there. */
@@ -12,6 +14,8 @@ const PACE_WEIGHT = 0.3;
 const SAMPLE_CAP = 3;
 
 /**
+ * Not used for the wait now (a group counts once); kept for hosts who may later want waits per person.
+ *
  * People ahead of you, from the line's running counts, without reading the line (exact, any line length):
  *
  *   people ahead = servingPartySize + peopleBefore − front − goneBefore
@@ -31,10 +35,10 @@ export function peopleAhead(args: {
 }
 
 /** Minutes until your turn, rounded up; `null` while the pace is unknown. */
-export function etaMinutes(people: number, minPerPerson: number | null): number | null {
-  if (minPerPerson === null) return null;
+export function etaMinutes(bookings: number, minPerBooking: number | null): number | null {
+  if (minPerBooking === null) return null;
   // The small tolerance stops float error from adding a whole minute: 25 × 2.2 is 55.00000000000001 in JavaScript.
-  return Math.max(0, Math.ceil(people * minPerPerson - 1e-9));
+  return Math.max(0, Math.ceil(bookings * minPerBooking - 1e-9));
 }
 
 /** The latest sensible time to be there (ISO): a few minutes before the expected turn, but not before now. */
@@ -43,9 +47,9 @@ export function arriveBy(nowMs: number, eta: number | null): string | null {
   return new Date(nowMs + Math.max(eta - ARRIVAL_BUFFER_MINUTES, 0) * 60_000).toISOString();
 }
 
-/** The pace after one more serve took `sampleMinPerPerson` minutes per person. */
-export function nextPace(current: number | null, sampleMinPerPerson: number): number {
-  if (current === null) return sampleMinPerPerson;
-  const sample = Math.min(sampleMinPerPerson, SAMPLE_CAP * current);
+/** The pace after one more serve, which took `sampleMinutes`. */
+export function nextPace(current: number | null, sampleMinutes: number): number {
+  if (current === null) return sampleMinutes;
+  const sample = Math.min(sampleMinutes, SAMPLE_CAP * current);
   return PACE_WEIGHT * sample + (1 - PACE_WEIGHT) * current;
 }
